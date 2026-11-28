@@ -25,5 +25,10 @@ class StaticMovementSource(private val pointWgs84: GeoPoint) : MovementSource {
         }
     }
 
-    override fun fixAt(elapsedMs: Long): Fix = Fix(point = pointWgs84)
+    override fun fixAt(elapsedMs: Long): Fix = Fix(
+        point = pointWgs84,
+        // Speed is a known, steady zero rather than "unknown", so report a firm speed accuracy.
+        // No heading, hence bearingAccuracyDegrees stays null (the default) and hasBearing false.
+        speedAccuracyMetersPerSecond = 0.5f,
+    )
 }

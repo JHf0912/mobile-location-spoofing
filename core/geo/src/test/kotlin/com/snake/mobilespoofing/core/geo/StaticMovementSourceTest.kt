@@ -3,6 +3,8 @@ package com.snake.mobilespoofing.core.geo
 import com.snake.mobilespoofing.core.model.CoordType
 import com.snake.mobilespoofing.core.model.GeoPoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -15,6 +17,17 @@ class StaticMovementSourceTest {
 
         assertEquals(point, source.fixAt(0L).point)
         assertEquals(point, source.fixAt(60_000L).point)
+    }
+
+    @Test
+    fun `reports a steady speed fix with no heading`() {
+        val point = GeoPoint(39.9042, 116.4074, CoordType.WGS84)
+        val fix = StaticMovementSource(point).fixAt(0L)
+
+        assertEquals(0f, fix.speedMetersPerSecond, 1e-6f)
+        assertFalse("a stationary fix reports no heading", fix.hasBearing)
+        assertNull("no heading means no bearing accuracy", fix.bearingAccuracyDegrees)
+        assertEquals(0.5f, fix.speedAccuracyMetersPerSecond!!, 1e-6f)
     }
 
     @Test

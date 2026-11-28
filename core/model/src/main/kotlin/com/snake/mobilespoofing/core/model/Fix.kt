@@ -22,6 +22,17 @@ data class Fix(
     val hasBearing: Boolean = false,
     val accuracyMeters: Float = DEFAULT_ACCURACY_METERS,
     val verticalAccuracyMeters: Float? = null,
+    /**
+     * Expected one-sigma error of [speedMetersPerSecond], in m/s. `null` means "unknown", so the
+     * platform's speed-accuracy field is left untouched. A real receiver always reports some error
+     * once it has a speed fix, so movement sources should populate this.
+     */
+    val speedAccuracyMetersPerSecond: Float? = null,
+    /**
+     * Expected one-sigma error of [bearingDegrees], in degrees. Only meaningful together with
+     * [hasBearing]; `null` means "unknown". A receiver reports this once it has a heading.
+     */
+    val bearingAccuracyDegrees: Float? = null,
 ) {
     companion object {
         const val DEFAULT_ACCURACY_METERS: Float = 3f

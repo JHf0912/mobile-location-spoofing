@@ -80,11 +80,29 @@ class RouteMovementSource(
             position.bearingDeg
         }
 
-        return Fix(
-            point = position.point,
-            speedMetersPerSecond = if (moving) speedMetersPerSecond.toFloat() else 0f,
-            bearingDegrees = if (moving) bearing.toFloat() else 0f,
-            hasBearing = moving,
-        )
+        return if (moving) {
+            Fix(
+                point = position.point,
+                speedMetersPerSecond = speedMetersPerSecond.toFloat(),
+                bearingDegrees = bearing.toFloat(),
+                hasBearing = true,
+                verticalAccuracyMeters = 10f,
+                // A real receiver's speed error scales with how fast it is going; 5% is a
+                // realistic floor-ish estimate, with 0.3 m/s as the absolute lower bound.
+                speedAccuracyMetersPerSecond = maxOf(0.3f, speedMetersPerSecond.toFloat() * 0.05f),
+                bearingAccuracyDegrees = 10f,
+            )
+        } else {
+            // Stopped: no heading at all, so no bearing accuracy either. Speed is a solid zero,
+            // hence a tight (but nonzero) speed accuracy.
+            Fix(
+                point = position.point,
+                speedMetersPerSecond = 0f,
+                bearingDegrees = 0f,
+                hasBearing = false,
+                speedAccuracyMetersPerSecond = 0.3f,
+                bearingAccuracyDegrees = null,
+            )
+        }
     }
 }

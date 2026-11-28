@@ -4,6 +4,7 @@ import com.snake.mobilespoofing.core.model.CoordType
 import com.snake.mobilespoofing.core.model.GeoPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -110,6 +111,37 @@ class RouteMovementSourceTest {
         assertTrue(fix.hasBearing)
         assertEquals(10.0f, fix.speedMetersPerSecond, 1e-4f)
         assertEquals(90.0f, fix.bearingDegrees, 0.5f)
+    }
+
+    @Test
+    fun `a moving fix reports realistic sub-accuracies`() {
+        val source = RouteMovementSource(routeOf(1000.0), speedMetersPerSecond = 10.0, endBehavior = EndBehavior.STOP)
+        val fix = source.fixAt(10_000L)
+
+        assertTrue("a moving fix reports a positive speed", fix.speedMetersPerSecond > 0f)
+        assertTrue("a moving fix reports a heading", fix.hasBearing)
+
+        val speedAccuracy = fix.speedAccuracyMetersPerSecond
+        assertTrue("speed accuracy must be populated", speedAccuracy != null && speedAccuracy > 0f)
+
+        val bearingAccuracy = fix.bearingAccuracyDegrees
+        assertTrue("bearing accuracy must be populated", bearingAccuracy != null && bearingAccuracy > 0f)
+
+        assertTrue(
+            "bearing must be normalized into [0,360), was ${fix.bearingDegrees}",
+            fix.bearingDegrees >= 0f && fix.bearingDegrees < 360f,
+        )
+    }
+
+    @Test
+    fun `a stopped fix reports no heading and a tight speed accuracy`() {
+        val source = RouteMovementSource(routeOf(1000.0), speedMetersPerSecond = 10.0, endBehavior = EndBehavior.STOP)
+        val fix = source.fixAt(500_000L)
+
+        assertEquals(0f, fix.speedMetersPerSecond, 1e-6f)
+        assertFalse("a stopped fix reports no heading", fix.hasBearing)
+        assertNull("no heading means no bearing accuracy", fix.bearingAccuracyDegrees)
+        assertEquals(0.3f, fix.speedAccuracyMetersPerSecond!!, 1e-6f)
     }
 
     @Test(expected = IllegalArgumentException::class)
