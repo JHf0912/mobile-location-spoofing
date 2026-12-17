@@ -14,6 +14,9 @@ captures/
 # Local machine config — never commit (holds sdk.dir and the AMap key)
 local.properties
 
+# Local AI config — may hold an API key, never commit (see .env.example)
+.env
+
 # Signing material — never commit
 keystore.properties
 *.jks

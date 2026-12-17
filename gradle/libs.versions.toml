@@ -53,6 +53,8 @@ junit = "4.13.2"
 androidxTestCore = "1.6.1"
 androidxTestRunner = "1.6.2"
 androidxTestExtJunit = "1.2.1"
+# JVM (unit-test only) implementation of org.json, which Android provides at runtime.
+orgJson = "20240303"
 
 [libraries]
 # AndroidX core & lifecycle
@@ -99,6 +101,7 @@ turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 androidx-test-core-ktx = { module = "androidx.test:core-ktx", version.ref = "androidxTestCore" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }
+org-json = { module = "org.json:json", version.ref = "orgJson" }
 
 # Gradle plugin implementations, for build-logic's compileOnly classpath. A plugin marker artifact
 # does not expose the implementation types, so the -gradlePlugin artifacts are needed to reference

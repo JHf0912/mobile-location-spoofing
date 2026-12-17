@@ -208,3 +208,16 @@ private fun LiveDiagnosticsPreview() {
         }
     }
 }
+
+@Preview(name = "App top bar with nav", showBackground = true, widthDp = 360, heightDp = 160)
+@Composable
+private fun AppTopBarPreview() {
+    MockLocationTheme {
+        AppTopBar(
+            session = SessionState.Idle,
+            onOpenScenarios = {},
+            onOpenHistory = {},
+            onOpenAi = {},
+        )
+    }
+}

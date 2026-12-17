@@ -63,6 +63,10 @@ data class MainActions(
     val onOpenDeveloperOptions: () -> Unit = {},
     val onOpenBatterySettings: () -> Unit = {},
     val onOpenNotificationSettings: () -> Unit = {},
+    /** Course UI: top-level destinations reachable from the app bar. */
+    val onOpenScenarios: () -> Unit = {},
+    val onOpenHistory: () -> Unit = {},
+    val onOpenAi: () -> Unit = {},
 )
 
 @Composable
@@ -78,7 +82,14 @@ fun MainScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = colors.background,
-        topBar = { AppTopBar(state.session) },
+        topBar = {
+            AppTopBar(
+                session = state.session,
+                onOpenScenarios = actions.onOpenScenarios,
+                onOpenHistory = actions.onOpenHistory,
+                onOpenAi = actions.onOpenAi,
+            )
+        },
         bottomBar = {
             BottomActionBar(
                 canStart = state.canStartSession,

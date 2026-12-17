@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -25,9 +26,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.snake.mobilespoofing.ui.AppScreen
 import com.snake.mobilespoofing.ui.MainActions
 import com.snake.mobilespoofing.ui.MainScreen
 import com.snake.mobilespoofing.ui.MainViewModel
+import com.snake.mobilespoofing.ui.ai.AiAssistantScreen
+import com.snake.mobilespoofing.ui.history.HistoryScreen
+import com.snake.mobilespoofing.ui.scenario.ScenarioFlow
 import com.snake.mobilespoofing.ui.theme.MockLocationTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -40,7 +45,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MockLocationTheme {
-                MainRoute(viewModel)
+                AppRoot(viewModel)
             }
         }
     }
@@ -54,8 +59,84 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Top-level navigation for the single-activity app.
+ *
+ * There is no Navigation Compose dependency: [screen] is one saveable enum and [BackHandler]
+ * returns every secondary page to HOME. The scenario list → editor sub-flow is local state inside
+ * [ScenarioFlow]; the AI screen is its own composable.
+ */
 @Composable
-private fun MainRoute(viewModel: MainViewModel) {
+private fun AppRoot(viewModel: MainViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var screen by rememberSaveable { mutableStateOf(AppScreen.HOME) }
+    val context = LocalContext.current
+
+    // Used by the AI assistant's permission row. The main screen keeps its own launcher because
+    // it is composed only on HOME.
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        viewModel.refreshCapabilities()
+    }
+
+    BackHandler(enabled = screen != AppScreen.HOME) { screen = AppScreen.HOME }
+
+    when (screen) {
+        AppScreen.HOME -> MainRoute(
+            viewModel = viewModel,
+            onOpenScenarios = { screen = AppScreen.SCENARIOS },
+            onOpenHistory = { screen = AppScreen.HISTORY },
+            onOpenAi = { screen = AppScreen.AI },
+        )
+
+        AppScreen.SCENARIOS -> ScenarioFlow(
+            state = uiState,
+            onBack = { screen = AppScreen.HOME },
+            onApplyScenario = { entity ->
+                viewModel.applyScenario(entity)
+                screen = AppScreen.HOME
+            },
+            onEditScenario = viewModel::applyScenario,
+            onDeleteScenario = viewModel::deleteScenario,
+            onSaveCurrentAsScenario = { name, note -> viewModel.saveCurrentAsScenario(name, note) },
+            onUpdateScenario = viewModel::updateScenario,
+            onTravelSpeedChanged = viewModel::onTravelSpeedChanged,
+            onEndBehaviorChanged = viewModel::onEndBehaviorChanged,
+            onMessageShown = viewModel::clearMessage,
+        )
+
+        AppScreen.HISTORY -> HistoryScreen(
+            state = uiState,
+            onBack = { screen = AppScreen.HOME },
+            onDelete = viewModel::deleteRunRecord,
+            onClearAll = viewModel::clearRunRecords,
+            onMessageShown = viewModel::clearMessage,
+        )
+
+        AppScreen.AI -> AiAssistantScreen(
+            uiState = uiState,
+            onBack = { screen = AppScreen.HOME },
+            onApplyDraft = { draft ->
+                viewModel.applyDraft(draft)
+                screen = AppScreen.HOME
+            },
+            onSaveDraft = viewModel::saveDraft,
+            onRequestPermissions = { permissionLauncher.launch(requiredPermissions()) },
+            onOpenDeveloperOptions = { openDeveloperOptions(context) },
+            onOpenBatterySettings = { openBatteryOptimizationSettings(context) },
+            onOpenNotificationSettings = { openNotificationSettings(context) },
+        )
+    }
+}
+
+@Composable
+private fun MainRoute(
+    viewModel: MainViewModel,
+    onOpenScenarios: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
+    onOpenAi: () -> Unit = {},
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -116,6 +197,9 @@ private fun MainRoute(viewModel: MainViewModel) {
             onOpenDeveloperOptions = { openDeveloperOptions(context) },
             onOpenBatterySettings = { openBatteryOptimizationSettings(context) },
             onOpenNotificationSettings = { openNotificationSettings(context) },
+            onOpenScenarios = onOpenScenarios,
+            onOpenHistory = onOpenHistory,
+            onOpenAi = onOpenAi,
         ),
         snackbarHostState = snackbarHostState,
     )

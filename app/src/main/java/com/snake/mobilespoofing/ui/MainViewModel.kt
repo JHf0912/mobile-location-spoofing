@@ -4,13 +4,20 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.snake.mobilespoofing.R
+import com.snake.mobilespoofing.ai.ScenarioDraft
 import com.snake.mobilespoofing.core.data.FavoriteRepository
+import com.snake.mobilespoofing.core.data.RunRecordEntity
+import com.snake.mobilespoofing.core.data.RunRecordRepository
+import com.snake.mobilespoofing.core.data.ScenarioCodec
+import com.snake.mobilespoofing.core.data.ScenarioEntity
+import com.snake.mobilespoofing.core.data.ScenarioRepository
 import com.snake.mobilespoofing.core.geo.CoordinateTransformer
 import com.snake.mobilespoofing.core.geo.EndBehavior
 import com.snake.mobilespoofing.core.geo.TravelSpeeds
@@ -21,6 +28,7 @@ import com.snake.mobilespoofing.core.location.SessionConfigStore
 import com.snake.mobilespoofing.core.model.CoordType
 import com.snake.mobilespoofing.core.model.FavoriteItem
 import com.snake.mobilespoofing.core.model.GeoPoint
+import com.snake.mobilespoofing.core.model.SessionState
 import com.snake.mobilespoofing.core.model.canStartNewSession
 import com.snake.mobilespoofing.core.model.isSessionActive
 import com.snake.mobilespoofing.domain.StartMockUseCase
@@ -28,6 +36,16 @@ import com.snake.mobilespoofing.domain.StopMockUseCase
 import com.snake.mobilespoofing.ui.input.CoordinateParseError
 import com.snake.mobilespoofing.ui.input.CoordinateParseResult
 import com.snake.mobilespoofing.ui.input.parseCoordinateInput
+import com.snake.mobilespoofing.ui.scenario.SCENARIO_NAME_MAX_LENGTH
+import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_AI
+import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_MANUAL
+import com.snake.mobilespoofing.ui.scenario.ScenarioDraftError
+import com.snake.mobilespoofing.ui.scenario.ScenarioEditorValues
+import com.snake.mobilespoofing.ui.scenario.ScenarioNameError
+import com.snake.mobilespoofing.ui.scenario.currentScenarioPoints
+import com.snake.mobilespoofing.ui.scenario.scenarioDraftError
+import com.snake.mobilespoofing.ui.scenario.scenarioEditorValues
+import com.snake.mobilespoofing.ui.scenario.scenarioNameError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -47,6 +65,8 @@ class MainViewModel @Inject constructor(
     private val permissionChecker: MockPermissionChecker,
     private val currentLocationSource: CurrentLocationSource,
     private val sessionConfigStore: SessionConfigStore,
+    private val scenarioRepository: ScenarioRepository,
+    private val runRecordRepository: RunRecordRepository,
     private val savedStateHandle: SavedStateHandle,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
@@ -57,12 +77,22 @@ class MainViewModel @Inject constructor(
     /** The startup fix is requested at most once per ViewModel, never on every resume. */
     private var defaultLocationRequested = false
 
+    /** Scenario most recently applied or saved, used as the run record label. */
+    private var currentScenarioName: String? = null
+
+    private val runRecordTracker = RunRecordTracker(
+        nowWall = { System.currentTimeMillis() },
+        nowElapsed = { SystemClock.elapsedRealtime() },
+    )
+
     init {
         // Restore before the collectors start: the session collector emits immediately, and a
         // restore afterwards would overwrite whatever it just published.
         restoreEditorState()
         observeSession()
         observeFavorites()
+        observeScenarios()
+        observeRunRecords()
         refreshCapabilities()
     }
 
@@ -220,6 +250,275 @@ class MainViewModel @Inject constructor(
                     routeWaypoints = state.appendedWaypoint(wgs84),
                     message = null,
                 )
+            }
+        }
+    }
+
+    // ---- Course feature: scenario library ------------------------------------------------
+
+    /**
+     * Loads a stored scenario into the editor state.
+     *
+     * The codec always stores WGS84 pairs, which is what the editor holds. A row whose JSON does
+     * not decode (or whose mode is unknown) reports a message instead of crashing the collector.
+     */
+    fun applyScenario(entity: ScenarioEntity) {
+        val points = ScenarioCodec.decode(entity.waypointsJson) ?: run {
+            showScenarioInvalid()
+            return
+        }
+        val values = scenarioEditorValues(
+            modeName = entity.mode,
+            points = points,
+            speedName = entity.speedName,
+            endBehaviorName = entity.endBehavior,
+        ) ?: run {
+            showScenarioInvalid()
+            return
+        }
+        applyScenarioValues(values, entity.name)
+    }
+
+    /** Applies an AI draft to the editor; same mapping rules as [applyScenario]. */
+    fun applyDraft(draft: ScenarioDraft) {
+        val values = scenarioEditorValues(
+            modeName = draft.mode,
+            points = draft.waypoints,
+            speedName = draft.speedName,
+            endBehaviorName = draft.endBehaviorName,
+        ) ?: run {
+            showScenarioInvalid()
+            return
+        }
+        applyScenarioValues(values, draft.name)
+    }
+
+    private fun applyScenarioValues(values: ScenarioEditorValues, name: String) {
+        val label = name.trim()
+        currentScenarioName = label.takeIf { it.isNotEmpty() }
+        updateEditorState { state ->
+            state.copy(
+                mode = values.mode,
+                selectedPoint = values.selectedPoint,
+                routeWaypoints = values.routeWaypoints,
+                travelSpeed = values.travelSpeed,
+                endBehavior = values.endBehavior,
+                message = appContext.getString(
+                    R.string.msg_scenario_applied,
+                    label.ifEmpty { appContext.getString(R.string.run_record_manual_scenario) },
+                ),
+            )
+        }
+    }
+
+    private fun showScenarioInvalid() {
+        _uiState.update { it.copy(message = appContext.getString(R.string.msg_scenario_invalid)) }
+    }
+
+    /** Saves the current editor state (mode + WGS84 points) as a new manual scenario. */
+    fun saveCurrentAsScenario(name: String, note: String = "") {
+        val trimmedName = name.trim()
+        scenarioNameError(trimmedName)?.let { error ->
+            showScenarioNameError(error)
+            return
+        }
+
+        val state = _uiState.value
+        val points = state.currentScenarioPoints()
+        if (points == null) {
+            _uiState.update {
+                it.copy(
+                    message = when (state.mode) {
+                        SimulationMode.STATIC -> appContext.getString(R.string.msg_select_point)
+                        SimulationMode.ROUTE -> appContext.getString(
+                            R.string.msg_route_too_short,
+                            MainUiState.MIN_ROUTE_WAYPOINTS,
+                        )
+                    },
+                )
+            }
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val entity = ScenarioEntity(
+            name = trimmedName,
+            mode = state.mode.name,
+            waypointsJson = ScenarioCodec.encode(points),
+            speedName = state.travelSpeed.name,
+            endBehavior = state.endBehavior.name,
+            source = SCENARIO_SOURCE_MANUAL,
+            note = note.trim(),
+            createdAt = now,
+            updatedAt = now,
+        )
+        viewModelScope.launch {
+            try {
+                scenarioRepository.add(entity)
+                currentScenarioName = trimmedName
+                _uiState.update {
+                    it.copy(message = appContext.getString(R.string.msg_scenario_saved, trimmedName))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        message = appContext.getString(R.string.msg_scenario_save_failed, e.message.orEmpty()),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Updates an existing scenario row in place and stamps its updatedAt. */
+    fun updateScenario(entity: ScenarioEntity) {
+        viewModelScope.launch {
+            try {
+                scenarioRepository.update(entity.copy(updatedAt = System.currentTimeMillis()))
+                currentScenarioName = entity.name.trim().takeIf { it.isNotEmpty() }
+                _uiState.update {
+                    it.copy(message = appContext.getString(R.string.msg_scenario_updated, entity.name))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        message = appContext.getString(R.string.msg_scenario_save_failed, e.message.orEmpty()),
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteScenario(id: Long) {
+        val name = _uiState.value.scenarios.firstOrNull { it.id == id }?.name.orEmpty()
+        viewModelScope.launch {
+            try {
+                scenarioRepository.delete(id)
+                _uiState.update {
+                    it.copy(message = appContext.getString(R.string.msg_scenario_deleted, name))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        message = appContext.getString(R.string.msg_scenario_delete_failed, e.message.orEmpty()),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Stores an AI-generated draft as a scenario after validating its name and points. The draft
+     * is not applied to the editor: the AI screen decides when to call [applyDraft].
+     */
+    fun saveDraft(draft: ScenarioDraft) {
+        scenarioDraftError(draft.name, draft.mode, draft.waypoints.size)?.let { error ->
+            showScenarioDraftError(error)
+            return
+        }
+        val values = scenarioEditorValues(
+            modeName = draft.mode,
+            points = draft.waypoints,
+            speedName = draft.speedName,
+            endBehaviorName = draft.endBehaviorName,
+        ) ?: run {
+            showScenarioInvalid()
+            return
+        }
+        val points = if (values.mode == SimulationMode.ROUTE) {
+            values.routeWaypoints
+        } else {
+            listOfNotNull(values.selectedPoint)
+        }
+        val now = System.currentTimeMillis()
+        val entity = ScenarioEntity(
+            name = draft.name.trim(),
+            mode = values.mode.name,
+            waypointsJson = ScenarioCodec.encode(points),
+            speedName = values.travelSpeed.name,
+            endBehavior = values.endBehavior.name,
+            source = draft.source.trim().ifEmpty { SCENARIO_SOURCE_AI },
+            note = draft.note.trim(),
+            createdAt = now,
+            updatedAt = now,
+        )
+        viewModelScope.launch {
+            try {
+                scenarioRepository.add(entity)
+                _uiState.update {
+                    it.copy(message = appContext.getString(R.string.msg_scenario_saved, entity.name))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        message = appContext.getString(R.string.msg_scenario_save_failed, e.message.orEmpty()),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun showScenarioNameError(error: ScenarioNameError) {
+        val message = when (error) {
+            ScenarioNameError.REQUIRED -> appContext.getString(R.string.scenario_name_required)
+            ScenarioNameError.TOO_LONG -> appContext.getString(
+                R.string.scenario_name_too_long,
+                SCENARIO_NAME_MAX_LENGTH,
+            )
+        }
+        _uiState.update { it.copy(message = message) }
+    }
+
+    private fun showScenarioDraftError(error: ScenarioDraftError) {
+        val message = when (error) {
+            ScenarioDraftError.NAME_REQUIRED -> appContext.getString(R.string.scenario_name_required)
+            ScenarioDraftError.NAME_TOO_LONG -> appContext.getString(
+                R.string.scenario_name_too_long,
+                SCENARIO_NAME_MAX_LENGTH,
+            )
+            ScenarioDraftError.INVALID_MODE, ScenarioDraftError.NO_POINTS ->
+                appContext.getString(R.string.msg_scenario_invalid)
+            ScenarioDraftError.ROUTE_TOO_SHORT -> appContext.getString(
+                R.string.msg_route_too_short,
+                MainUiState.MIN_ROUTE_WAYPOINTS,
+            )
+        }
+        _uiState.update { it.copy(message = message) }
+    }
+
+    // ---- Course feature: run history ------------------------------------------------------
+
+    fun deleteRunRecord(id: Long) {
+        viewModelScope.launch {
+            try {
+                runRecordRepository.delete(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(message = appContext.getString(R.string.msg_delete_failed, e.message.orEmpty()))
+                }
+            }
+        }
+    }
+
+    fun clearRunRecords() {
+        viewModelScope.launch {
+            try {
+                runRecordRepository.clearAll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(message = appContext.getString(R.string.msg_delete_failed, e.message.orEmpty()))
+                }
             }
         }
     }
@@ -391,6 +690,77 @@ class MainViewModel @Inject constructor(
                 _uiState.update { it.copy(session = session) }
                 if (shouldSyncPendingSpecForObservedSession(session)) {
                     syncPendingSpec(_uiState.value)
+                }
+                recordRunForObservedSession(session)
+            }
+        }
+    }
+
+    /**
+     * Turns the observed session phase into a run record on the trailing edge of a session.
+     *
+     * [RunRecordTracker] decides when a record opens/closes and de-duplicates repeated emissions of
+     * the same session, so the collector can feed it every state. The repository write is
+     * fire-and-forget: a lost history row must never break session observation.
+     */
+    private fun recordRunForObservedSession(session: SessionState) {
+        val moment = runRecordTracker.onSession(session) ?: return
+        val record = RunRecordEntity(
+            scenarioName = currentScenarioName
+                ?: appContext.getString(R.string.run_record_manual_scenario),
+            mode = _uiState.value.mode.name,
+            startedAt = moment.startedAt,
+            endedAt = moment.endedAt,
+            durationMs = moment.durationMs,
+            outcome = moment.outcome,
+        )
+        viewModelScope.launch {
+            try {
+                runRecordRepository.add(record)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        message = appContext.getString(R.string.msg_run_record_save_failed, e.message.orEmpty()),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Mirrors the favorites collector's retry-free shape: one subscription, error surfaced once. */
+    private fun observeScenarios() {
+        viewModelScope.launch {
+            try {
+                scenarioRepository.observeAll().collect { scenarios ->
+                    _uiState.update { it.copy(scenarios = scenarios) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        message = appContext.getString(R.string.msg_load_scenarios_failed, e.message.orEmpty()),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun observeRunRecords() {
+        viewModelScope.launch {
+            try {
+                runRecordRepository.observeAll().collect { records ->
+                    _uiState.update { it.copy(runRecords = records) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        message = appContext.getString(R.string.msg_load_run_records_failed, e.message.orEmpty()),
+                    )
                 }
             }
         }

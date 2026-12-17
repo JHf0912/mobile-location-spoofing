@@ -13,3 +13,17 @@
 #
 # Without a key the build still succeeds (it only warns), but the map renders blank at runtime.
 AMAP_API_KEY=replace_with_your_key
+
+# ---------------------------------------------------------------------------
+# AI 场景助手（可选）。OpenAI 兼容的 Chat Completions 接口，见 app/build.gradle.kts 的 LLM_* 配置。
+#
+# LLM_API_KEY 留空即为离线模式：不联网，只用确定性的关键词解析（可识别 单点/路线、
+# 步行/跑步/骑行/驾车 与 "32.4698,119.9402" 这样的坐标）。
+# 填写后 AI 场景助手与 AI 诊断会使用在线模型。不要把真实密钥提交到版本库。
+# 三个变量也可以来自 Gradle 属性（-P / gradle.properties）或同名环境变量。
+# 优先推荐使用仓库根目录的 .env（参见 .env.example）；.env 的优先级高于本文件。
+LLM_API_KEY=
+# 默认 https://api.deepseek.com
+LLM_BASE_URL=https://api.deepseek.com
+# 默认 deepseek-chat
+LLM_MODEL=deepseek-chat

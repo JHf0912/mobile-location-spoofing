@@ -32,6 +32,68 @@ val amapKey: String? = listOf(
     providers.environmentVariable("AMAP_API_KEY"),
 ).firstNotNullOfOrNull { it.orNull?.takeIf(String::isNotBlank) }
 
+/**
+ * LLM configuration for the AI scene assistant.
+ *
+ * Resolution order: the repository-root .env file first (KEY=VALUE lines; blank lines and #
+ * comments ignored; surrounding single or double quotes removed), then a Gradle property,
+ * local.properties, and finally an environment variable of the same name. The .env file is
+ * optional: asText.orNull is null when it does not exist instead of failing the build, and
+ * providers.fileContents keeps both files tracked as configuration-cache inputs. LLM_BASE_URL and
+ * LLM_MODEL have non-secret defaults; an empty LLM_API_KEY is the supported offline mode (the
+ * screen then only uses OfflineScenarioParser and never calls out).
+ */
+fun parseDotEnv(text: String): Map<String, String> {
+    val values = linkedMapOf<String, String>()
+    text.removePrefix("\uFEFF").lineSequence().forEach { rawLine ->
+        val line = rawLine.trim()
+        if (line.isEmpty() || line.startsWith("#")) return@forEach
+        val entry = if (line.startsWith("export ")) line.removePrefix("export ").trim() else line
+        val separator = entry.indexOf('=')
+        if (separator <= 0) return@forEach
+        val key = entry.substring(0, separator).trim()
+        var value = entry.substring(separator + 1).trim()
+        if (value.length >= 2 &&
+            ((value.startsWith("\"") && value.endsWith("\"")) ||
+                (value.startsWith("'") && value.endsWith("'")))
+        ) {
+            value = value.substring(1, value.length - 1)
+        }
+        if (key.isNotEmpty()) values[key] = value
+    }
+    return values
+}
+
+val dotEnv: Map<String, String> = parseDotEnv(
+    providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull.orEmpty(),
+)
+
+val localPropertiesText: Provider<String> =
+    providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText
+
+fun llmSetting(name: String, default: String): String {
+    val fromLocalProperties = localPropertiesText.map { text ->
+        Properties().apply { load(text.reader()) }.getProperty(name).orEmpty()
+    }
+    return listOf(
+        dotEnv[name].orEmpty(),
+        providers.gradleProperty(name).orNull.orEmpty(),
+        fromLocalProperties.orNull.orEmpty(),
+        providers.environmentVariable(name).orNull.orEmpty(),
+    ).firstOrNull { it.isNotBlank() } ?: default
+}
+
+fun buildConfigString(value: String): String =
+    "\"" + value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "") + "\""
+
+val llmApiKey: String = llmSetting("LLM_API_KEY", "")
+val llmBaseUrl: String = llmSetting("LLM_BASE_URL", "https://api.deepseek.com")
+val llmModel: String = llmSetting("LLM_MODEL", "deepseek-chat")
+
 // Signing material lives in a git-ignored file. Absent on a fresh clone and in CI without
 // secrets, in which case the release build simply stays unsigned instead of failing to configure.
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -59,6 +121,11 @@ android {
         // registered against the package name (and the signing certificate's SHA-1), so a
         // ".debug" suffix would silently break the map in every debug build.
         manifestPlaceholders["AMAP_API_KEY"] = amapKey ?: "replace_with_your_key"
+
+        // LLM settings for the AI scene assistant. Empty LLM_API_KEY => offline parser only.
+        buildConfigField("String", "LLM_API_KEY", buildConfigString(llmApiKey))
+        buildConfigField("String", "LLM_BASE_URL", buildConfigString(llmBaseUrl))
+        buildConfigField("String", "LLM_MODEL", buildConfigString(llmModel))
     }
 
     signingConfigs {
@@ -114,4 +181,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    // JVM implementation of org.json for local unit tests (Android provides org.json at runtime).
+    testImplementation(libs.org.json)
 }

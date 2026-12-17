@@ -1,5 +1,7 @@
 package com.snake.mobilespoofing.ui
 
+import com.snake.mobilespoofing.core.data.RunRecordEntity
+import com.snake.mobilespoofing.core.data.ScenarioEntity
 import com.snake.mobilespoofing.core.geo.EndBehavior
 import com.snake.mobilespoofing.core.geo.TravelSpeeds
 import com.snake.mobilespoofing.core.model.FavoriteItem
@@ -27,6 +29,10 @@ data class MainUiState(
     val endBehavior: EndBehavior = EndBehavior.STOP,
     val session: SessionState = SessionState.Idle,
     val favorites: List<FavoriteItem> = emptyList(),
+    /** Saved scenarios, newest-updated first (room `ORDER BY updated_at DESC`). */
+    val scenarios: List<ScenarioEntity> = emptyList(),
+    /** Finished-session records, newest-started first. */
+    val runRecords: List<RunRecordEntity> = emptyList(),
     val permissionGranted: Boolean = false,
     val canMock: Boolean = false,
     val batteryWhitelisted: Boolean = false,

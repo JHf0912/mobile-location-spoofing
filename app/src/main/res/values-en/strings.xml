@@ -155,4 +155,128 @@
     <string name="tile_mock_app_required">Select this app as the mock location app first</string>
     <string name="tile_start_failed">Could not start mock: %1$s</string>
     <string name="tile_stop_failed">Could not stop mock: %1$s</string>
+
+    <!-- Course UI: top-level navigation -->
+    <string name="nav_scenarios">Scenarios</string>
+    <string name="nav_history">History</string>
+    <string name="nav_ai">AI assistant</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+
+    <!-- Scenario library -->
+    <string name="scenario_title">Scenario library</string>
+    <string name="scenario_new">New scenario</string>
+    <string name="scenario_list_count">%1$d scenarios</string>
+    <string name="scenario_empty">No scenarios saved yet</string>
+    <string name="scenario_empty_hint">Save the current editor as a scenario, or tap “New scenario” above</string>
+    <string name="scenario_current_title">Current editor</string>
+    <string name="scenario_current_static">Static · %1$s</string>
+    <string name="scenario_current_route">Route · %1$d waypoints</string>
+    <string name="scenario_current_empty">No points set</string>
+    <string name="scenario_save_current">Save current editor as scenario</string>
+    <string name="scenario_points_count">%1$d points</string>
+    <string name="scenario_waypoints_count">%1$d waypoints</string>
+    <string name="scenario_source_manual">Manual</string>
+    <string name="scenario_source_ai">AI</string>
+    <string name="scenario_delete_title">Delete scenario</string>
+    <string name="scenario_delete_message">Delete “%1$s”?</string>
+
+    <!-- Scenario editor -->
+    <string name="scenario_editor_new_title">New scenario</string>
+    <string name="scenario_editor_edit_title">Edit scenario</string>
+    <string name="scenario_name_label">Scenario name</string>
+    <string name="scenario_name_hint">Give this scenario a name</string>
+    <string name="scenario_name_counter">%1$d/%2$d</string>
+    <string name="scenario_name_required">Enter a scenario name</string>
+    <string name="scenario_name_too_long">Scenario name must be at most %1$d characters</string>
+    <string name="scenario_note_label">Note</string>
+    <string name="scenario_note_hint">Optional</string>
+    <string name="scenario_editor_mode">Current mode</string>
+    <string name="scenario_editor_points">Current points</string>
+    <string name="scenario_editor_points_hint">These points come from the main editor; go back to change them</string>
+    <string name="scenario_editor_save">Save scenario</string>
+    <string name="scenario_editor_update">Save changes</string>
+
+    <!-- Scenario messages -->
+    <string name="msg_scenario_invalid">This scenario’s data is invalid and cannot be applied</string>
+    <string name="msg_scenario_applied">Loaded scenario “%1$s”</string>
+    <string name="msg_scenario_saved">Saved scenario “%1$s”</string>
+    <string name="msg_scenario_updated">Updated scenario “%1$s”</string>
+    <string name="msg_scenario_deleted">Deleted scenario “%1$s”</string>
+    <string name="msg_scenario_save_failed">Could not save scenario: %1$s</string>
+    <string name="msg_scenario_delete_failed">Could not delete scenario: %1$s</string>
+    <string name="msg_load_scenarios_failed">Could not load scenarios: %1$s</string>
+    <string name="msg_run_record_save_failed">Could not save the run record: %1$s</string>
+    <string name="msg_load_run_records_failed">Could not load run records: %1$s</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_empty">No history yet</string>
+    <string name="history_count">%1$d records</string>
+    <string name="history_clear">Clear all</string>
+    <string name="history_clear_title">Clear history</string>
+    <string name="history_clear_message">Clear all run records?</string>
+    <string name="history_clear_confirm">Clear</string>
+    <string name="history_delete_title">Delete record</string>
+    <string name="history_delete_message">Delete the record “%1$s”?</string>
+    <string name="history_detail_title">Record details</string>
+    <string name="history_detail_mode">Mode</string>
+    <string name="history_detail_outcome">Outcome</string>
+    <string name="history_detail_started">Started</string>
+    <string name="history_detail_ended">Ended</string>
+    <string name="history_detail_duration">Duration</string>
+    <string name="history_detail_note">Note</string>
+    <string name="history_outcome_stopped">Stopped</string>
+    <string name="history_outcome_error">Failed</string>
+    <string name="history_outcome_completed">Completed</string>
+    <string name="history_card_meta">%1$s · %2$s · %3$s</string>
+    <string name="run_record_manual_scenario">Manual scenario</string>
+
+    <!-- AI assistant -->
+    <string name="ai_title">AI scenario assistant</string>
+    <string name="ai_intro">Describe the place or route you want to simulate in one sentence. AI will generate a previewable scenario draft you can load into the main screen.</string>
+    <string name="ai_offline_banner">LLM_API_KEY is not configured: offline parsing mode. It recognises static/route, walking/running/cycling/driving, and coordinates.</string>
+    <string name="ai_input_label">Scenario description (up to %1$d characters)</string>
+    <string name="ai_input_placeholder">e.g. Nanjing University Xianlin campus static point 32.4698,119.9402, walking</string>
+    <string name="ai_samples_label">Examples (tap to fill)</string>
+    <string name="ai_sample_static">Nanjing University Xianlin campus static point 32.4698,119.9402, walking</string>
+    <string name="ai_sample_route">Route: 32.4698,119.9402 -> 32.4700,119.9410 -> 32.4705,119.9415, cycling, loop</string>
+    <string name="ai_sample_distance">Running 2 km from 32.4698,119.9402</string>
+    <string name="ai_generating">Generating…</string>
+    <string name="ai_generate">Generate scenario</string>
+    <string name="ai_offline_hint">Tip: offline parsing works without LLM_API_KEY too — just write coordinates, e.g. “static point 32.4698,119.9402, walking”.</string>
+    <string name="ai_diagnosis_title">AI diagnosis</string>
+    <string name="ai_diagnosis_subtitle">Explains, from the current permissions, developer options and session state, why a session cannot start (or why it is unhealthy), and offers the next step to tap.</string>
+    <string name="ai_diagnosing">Diagnosing…</string>
+    <string name="ai_run_diagnosis">Run AI diagnosis</string>
+    <string name="ai_rerun_diagnosis">Diagnose again</string>
+    <string name="ai_diagnosis_failed">Diagnosis failed: %1$s</string>
+    <string name="ai_retry">Please try again</string>
+    <string name="ai_error_blank_input">Enter a scenario description first, or tap an example.</string>
+    <string name="ai_mode_route">Route · ROUTE</string>
+    <string name="ai_mode_static">Static point · STATIC</string>
+    <string name="ai_source_offline">Offline rule parser</string>
+    <string name="ai_source_online">Online AI</string>
+    <string name="ai_waypoints_count">Waypoints (%1$d, WGS84)</string>
+    <string name="ai_waypoints_more">… %1$d more waypoints</string>
+    <string name="ai_speed_end_summary">Speed: %1$s · End behavior: %2$s</string>
+    <string name="ai_note_line">Note: %1$s</string>
+    <string name="ai_action_apply">Load into main screen</string>
+    <string name="ai_action_save">Save as scenario</string>
+    <string name="ai_action_regenerate">Regenerate</string>
+    <string name="ai_causes_title">Causes</string>
+    <string name="ai_actions_title">Suggested actions</string>
+    <string name="ai_speed_walking">Walking · WALKING</string>
+    <string name="ai_speed_running">Running · RUNNING</string>
+    <string name="ai_speed_cycling">Cycling · CYCLING</string>
+    <string name="ai_speed_driving">Driving · DRIVING</string>
+    <string name="ai_end_stop">STOP · stop at end</string>
+    <string name="ai_end_loop">LOOP</string>
+    <string name="ai_end_ping_pong">PING_PONG</string>
+    <string name="ai_value_none">—</string>
 </resources>

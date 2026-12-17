@@ -36,4 +36,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core.ktx)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
+
+    // Android's runtime already ships org.json; this is the JVM implementation for local unit
+    // tests only, where the android.jar stub throws. Never a production dependency.
+    testImplementation(libs.org.json)
 }

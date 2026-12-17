@@ -155,4 +155,128 @@
     <string name="tile_mock_app_required">请在开发者选项中设为模拟位置应用</string>
     <string name="tile_start_failed">无法启动模拟：%1$s</string>
     <string name="tile_stop_failed">无法停止模拟：%1$s</string>
+
+    <!-- Course UI: top-level navigation -->
+    <string name="nav_scenarios">场景库</string>
+    <string name="nav_history">历史记录</string>
+    <string name="nav_ai">AI 助手</string>
+
+    <!-- Common actions -->
+    <string name="action_back">返回</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_close">关闭</string>
+    <string name="action_delete">删除</string>
+    <string name="action_edit">编辑</string>
+
+    <!-- Scenario library -->
+    <string name="scenario_title">场景库</string>
+    <string name="scenario_new">新建场景</string>
+    <string name="scenario_list_count">共 %1$d 个场景</string>
+    <string name="scenario_empty">还没有保存的场景</string>
+    <string name="scenario_empty_hint">把当前编辑保存为场景，或点右上角「新建场景」</string>
+    <string name="scenario_current_title">当前编辑</string>
+    <string name="scenario_current_static">单点 · %1$s</string>
+    <string name="scenario_current_route">路线 · %1$d 个途经点</string>
+    <string name="scenario_current_empty">尚未设置点位</string>
+    <string name="scenario_save_current">把当前编辑保存为场景</string>
+    <string name="scenario_points_count">%1$d 个点</string>
+    <string name="scenario_waypoints_count">%1$d 个途经点</string>
+    <string name="scenario_source_manual">手动</string>
+    <string name="scenario_source_ai">AI 生成</string>
+    <string name="scenario_delete_title">删除场景</string>
+    <string name="scenario_delete_message">确定删除「%1$s」？</string>
+
+    <!-- Scenario editor -->
+    <string name="scenario_editor_new_title">新建场景</string>
+    <string name="scenario_editor_edit_title">编辑场景</string>
+    <string name="scenario_name_label">场景名称</string>
+    <string name="scenario_name_hint">给这个场景起个名字</string>
+    <string name="scenario_name_counter">%1$d/%2$d</string>
+    <string name="scenario_name_required">请输入场景名称</string>
+    <string name="scenario_name_too_long">场景名称不能超过 %1$d 个字符</string>
+    <string name="scenario_note_label">备注</string>
+    <string name="scenario_note_hint">可选</string>
+    <string name="scenario_editor_mode">当前模式</string>
+    <string name="scenario_editor_points">当前点位</string>
+    <string name="scenario_editor_points_hint">点位来自主界面的当前编辑，可返回主界面修改</string>
+    <string name="scenario_editor_save">保存场景</string>
+    <string name="scenario_editor_update">保存修改</string>
+
+    <!-- Scenario messages -->
+    <string name="msg_scenario_invalid">场景数据无效，无法应用</string>
+    <string name="msg_scenario_applied">已载入场景「%1$s」</string>
+    <string name="msg_scenario_saved">已保存场景「%1$s」</string>
+    <string name="msg_scenario_updated">已更新场景「%1$s」</string>
+    <string name="msg_scenario_deleted">已删除场景「%1$s」</string>
+    <string name="msg_scenario_save_failed">保存场景失败：%1$s</string>
+    <string name="msg_scenario_delete_failed">删除场景失败：%1$s</string>
+    <string name="msg_load_scenarios_failed">读取场景失败：%1$s</string>
+    <string name="msg_run_record_save_failed">保存历史记录失败：%1$s</string>
+    <string name="msg_load_run_records_failed">读取历史记录失败：%1$s</string>
+
+    <!-- History -->
+    <string name="history_title">历史记录</string>
+    <string name="history_empty">还没有历史记录</string>
+    <string name="history_count">共 %1$d 条记录</string>
+    <string name="history_clear">清空</string>
+    <string name="history_clear_title">清空历史记录</string>
+    <string name="history_clear_message">确定清空所有历史记录？</string>
+    <string name="history_clear_confirm">清空</string>
+    <string name="history_delete_title">删除记录</string>
+    <string name="history_delete_message">确定删除「%1$s」这条记录？</string>
+    <string name="history_detail_title">记录详情</string>
+    <string name="history_detail_mode">模式</string>
+    <string name="history_detail_outcome">结果</string>
+    <string name="history_detail_started">开始</string>
+    <string name="history_detail_ended">结束</string>
+    <string name="history_detail_duration">时长</string>
+    <string name="history_detail_note">备注</string>
+    <string name="history_outcome_stopped">已停止</string>
+    <string name="history_outcome_error">异常结束</string>
+    <string name="history_outcome_completed">已完成</string>
+    <string name="history_card_meta">%1$s · %2$s · %3$s</string>
+    <string name="run_record_manual_scenario">手动场景</string>
+
+    <!-- AI assistant -->
+    <string name="ai_title">AI 场景助手</string>
+    <string name="ai_intro">用一句话描述你想模拟的位置或路线，AI 会生成一份可预览、可载入主界面的场景草稿。</string>
+    <string name="ai_offline_banner">未配置 LLM_API_KEY：当前为离线解析模式，可识别 单点/路线、步行/跑步/骑行/驾车 和坐标。</string>
+    <string name="ai_input_label">场景描述（最多 %1$d 字）</string>
+    <string name="ai_input_placeholder">例如：南京大学仙林校区单点 32.4698,119.9402，步行</string>
+    <string name="ai_samples_label">示例（点一下填入）</string>
+    <string name="ai_sample_static">南京大学仙林校区单点 32.4698,119.9402，步行</string>
+    <string name="ai_sample_route">路线：32.4698,119.9402 -> 32.4700,119.9410 -> 32.4705,119.9415，骑行，循环</string>
+    <string name="ai_sample_distance">从 32.4698,119.9402 出发跑步 2 公里</string>
+    <string name="ai_generating">生成中…</string>
+    <string name="ai_generate">生成场景</string>
+    <string name="ai_offline_hint">提示：没有配置 LLM_API_KEY 也能用离线解析——直接写出坐标，例如「单点 32.4698,119.9402，步行」。</string>
+    <string name="ai_diagnosis_title">AI 诊断</string>
+    <string name="ai_diagnosis_subtitle">根据当前权限、开发者选项与会话状态，解释现在为什么不能开始（或会话为何异常），并给出可点击的下一步。</string>
+    <string name="ai_diagnosing">诊断中…</string>
+    <string name="ai_run_diagnosis">运行 AI 诊断</string>
+    <string name="ai_rerun_diagnosis">重新诊断</string>
+    <string name="ai_diagnosis_failed">诊断失败：%1$s</string>
+    <string name="ai_retry">请重试</string>
+    <string name="ai_error_blank_input">请先输入场景描述，或点一个示例。</string>
+    <string name="ai_mode_route">路线 ROUTE</string>
+    <string name="ai_mode_static">单点 STATIC</string>
+    <string name="ai_source_offline">离线规则解析</string>
+    <string name="ai_source_online">在线 AI</string>
+    <string name="ai_waypoints_count">坐标点（%1$d，WGS84）</string>
+    <string name="ai_waypoints_more">… 其余 %1$d 个坐标点</string>
+    <string name="ai_speed_end_summary">速度：%1$s　结束行为：%2$s</string>
+    <string name="ai_note_line">备注：%1$s</string>
+    <string name="ai_action_apply">载入主界面</string>
+    <string name="ai_action_save">保存为场景</string>
+    <string name="ai_action_regenerate">重新生成</string>
+    <string name="ai_causes_title">原因</string>
+    <string name="ai_actions_title">建议操作</string>
+    <string name="ai_speed_walking">步行 WALKING</string>
+    <string name="ai_speed_running">跑步 RUNNING</string>
+    <string name="ai_speed_cycling">骑行 CYCLING</string>
+    <string name="ai_speed_driving">驾车 DRIVING</string>
+    <string name="ai_end_stop">STOP 终点停止</string>
+    <string name="ai_end_loop">LOOP 循环</string>
+    <string name="ai_end_ping_pong">PING_PONG 往返</string>
+    <string name="ai_value_none">—</string>
 </resources>
