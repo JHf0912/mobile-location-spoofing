@@ -16,30 +16,24 @@ import com.snake.mobilespoofing.MainRoute
 import com.snake.mobilespoofing.ui.account.MeScreen
 import com.snake.mobilespoofing.ui.chat.ChatScreen
 import com.snake.mobilespoofing.ui.components.AppBottomNavBar
+import com.snake.mobilespoofing.ui.social.ChatListScreen
 import com.snake.mobilespoofing.ui.theme.appColors
 
 /**
- * The bottom-tab shell: a state-preserving host for the three root tabs plus the bottom nav bar.
+ * The bottom-tab shell: a state-preserving host for the four root tabs plus the bottom nav bar.
  *
- * The content box takes all the height above the NavigationBar. `consumeWindowInsets(navigationBars)`
- * stops the inner screens (MainScreen's BottomActionBar calls navigationBarsPadding()) from adding
- * the system navigation-bar inset a second time — the nav bar owns that inset now. A
- * [rememberSaveableStateHolder] keyed by the tab name keeps each tab's rememberSaveable state
- * (input text, dialogs, scroll positions) across tab switches.
+ * Order: AI 助手 | 模拟定位 | 聊天 | 我的. The content box takes all the height above the
+ * NavigationBar. `consumeWindowInsets(navigationBars)` stops the inner screens (MainScreen's
+ * BottomActionBar calls navigationBarsPadding()) from adding the system navigation-bar inset a
+ * second time — the nav bar owns that inset now. A [rememberSaveableStateHolder] keyed by the
+ * tab name keeps each tab's rememberSaveable state (input text, dialogs, scroll positions)
+ * across tab switches.
  */
 @Composable
 internal fun AppTabShell(
     tab: AppTab,
-    onTabSelected: (AppTab) -> Unit,
     viewModel: MainViewModel,
     uiState: MainUiState,
-    onOpenScenarios: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenScenarioAssistant: () -> Unit,
-    onOpenLogin: () -> Unit,
-    onOpenRegister: () -> Unit,
-    onOpenProfileEdit: () -> Unit,
-    onOpenChangePassword: () -> Unit,
 ) {
     val holder = rememberSaveableStateHolder()
 
@@ -60,34 +54,41 @@ internal fun AppTabShell(
                         onNewConversation = viewModel::newChatConversation,
                         onSelectConversation = viewModel::selectChatConversation,
                         onDeleteConversation = viewModel::deleteChatConversation,
-                        onOpenScenarioAssistant = onOpenScenarioAssistant,
+                        onOpenScenarioAssistant = { viewModel.navigateTo(AppScreen.AI) },
                         onApplyDraft = { draft ->
                             viewModel.applyDraft(draft)
-                            onTabSelected(AppTab.LOCATION)
+                            viewModel.onTabSelected(AppTab.LOCATION)
                         },
                         onSaveDraft = viewModel::saveDraft,
                     )
 
                     AppTab.LOCATION -> MainRoute(
                         viewModel = viewModel,
-                        onOpenScenarios = onOpenScenarios,
-                        onOpenHistory = onOpenHistory,
+                        onOpenScenarios = { viewModel.navigateTo(AppScreen.SCENARIOS) },
+                        onOpenHistory = { viewModel.navigateTo(AppScreen.HISTORY) },
+                    )
+
+                    AppTab.CHAT -> ChatListScreen(
+                        uiState = uiState,
+                        onRefresh = viewModel::refreshSocialConversations,
+                        onOpenConversation = viewModel::openSocialConversation,
+                        onOpenFriends = { viewModel.navigateTo(AppScreen.FRIENDS) },
+                        onOpenLogin = { viewModel.navigateTo(AppScreen.LOGIN) },
                     )
 
                     AppTab.ME -> MeScreen(
                         state = uiState.account,
                         scenarioCount = uiState.scenarios.size,
                         runRecordCount = uiState.runRecords.size,
-                        onLogin = onOpenLogin,
-                        onRegister = onOpenRegister,
-                        onProfile = onOpenProfileEdit,
-                        onChangePassword = onOpenChangePassword,
+                        onLogin = { viewModel.navigateTo(AppScreen.LOGIN) },
+                        onRegister = { viewModel.navigateTo(AppScreen.REGISTER) },
+                        onOpenAdmin = { viewModel.navigateTo(AppScreen.ADMIN) },
                         onLogout = viewModel::logout,
                         onRefreshHealth = viewModel::refreshServerHealth,
                     )
                 }
             }
         }
-        AppBottomNavBar(selected = tab, onSelected = onTabSelected)
+        AppBottomNavBar(selected = tab, onSelected = viewModel::onTabSelected)
     }
 }

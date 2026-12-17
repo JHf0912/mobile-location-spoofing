@@ -1,6 +1,5 @@
 package com.snake.mobilespoofing.ui.account
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -37,6 +34,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.R
+import com.snake.mobilespoofing.account.AccountFieldError
+import com.snake.mobilespoofing.account.AccountValidation
 import com.snake.mobilespoofing.ui.components.ScreenTopBar
 import com.snake.mobilespoofing.ui.theme.AppRadius
 import com.snake.mobilespoofing.ui.theme.AppSize
@@ -44,10 +43,11 @@ import com.snake.mobilespoofing.ui.theme.AppSpacing
 import com.snake.mobilespoofing.ui.theme.appColors
 
 /**
- * 登录: username + password (visibility toggle), inline error, loading, "没有账号？去注册".
+ * 登录: 昵称 (nickname) + password (visibility toggle), inline error, loading, "没有账号？去注册".
  *
- * On success the ViewModel sets `account.user`; the screen then calls [onLoggedIn] so the root
- * shell returns to the "我的" tab.
+ * The form is validated locally with [AccountValidation.loginError] before [onLogin] is called;
+ * the server still re-validates. On success the ViewModel sets `account.user` and the screen then
+ * calls [onLoggedIn] so the root shell returns to the "我的" tab.
  */
 @Composable
 fun LoginScreen(
@@ -58,23 +58,24 @@ fun LoginScreen(
     onLoggedIn: () -> Unit,
     onClearError: () -> Unit,
     modifier: Modifier = Modifier,
-    initialUsername: String = "",
-    notice: String? = null,
 ) {
     val colors = MaterialTheme.appColors
-    var username by rememberSaveable { mutableStateOf(initialUsername) }
+    var nickname by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
-    var localError by remember { mutableStateOf<String?>(null) }
-
-    val usernameRequired = stringResource(R.string.account_error_username_empty)
-    val passwordRequired = stringResource(R.string.account_error_password_empty)
+    var fieldError by remember { mutableStateOf<AccountFieldError?>(null) }
 
     LaunchedEffect(state.user?.id) {
         if (state.user != null) {
             onClearError()
             onLoggedIn()
         }
+    }
+
+    fun submit() {
+        val error = AccountValidation.loginError(nickname, password)
+        fieldError = error
+        if (error == null) onLogin(nickname.trim(), password)
     }
 
     Scaffold(
@@ -90,27 +91,16 @@ fun LoginScreen(
                 .padding(horizontal = AppSpacing.xl, vertical = AppSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
         ) {
-            if (!notice.isNullOrBlank()) {
-                Surface(shape = RoundedCornerShape(AppRadius.control), color = colors.cyanSoft) {
-                    Text(
-                        text = notice,
-                        modifier = Modifier.fillMaxWidth().padding(AppSpacing.md),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.ink,
-                    )
-                }
-            }
-
             OutlinedTextField(
-                value = username,
+                value = nickname,
                 onValueChange = {
-                    username = it
-                    localError = null
+                    nickname = it
+                    fieldError = null
                     onClearError()
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(stringResource(R.string.account_login_username)) },
+                label = { Text(stringResource(R.string.account_nickname_label)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 shape = RoundedCornerShape(AppRadius.control),
             )
@@ -119,7 +109,7 @@ fun LoginScreen(
                 value = password,
                 onValueChange = {
                     password = it
-                    localError = null
+                    fieldError = null
                     onClearError()
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -145,19 +135,11 @@ fun LoginScreen(
                     }
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    val u = username.trim()
-                    localError = when {
-                        u.isEmpty() -> usernameRequired
-                        password.isEmpty() -> passwordRequired
-                        else -> null
-                    }
-                    if (localError == null) onLogin(u, password)
-                }),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
                 shape = RoundedCornerShape(AppRadius.control),
             )
 
-            val errorText = localError ?: state.error
+            val errorText = fieldError?.let { accountFieldErrorText(it) } ?: state.error
             if (errorText != null) {
                 Text(
                     text = errorText,
@@ -167,15 +149,7 @@ fun LoginScreen(
             }
 
             Button(
-                onClick = {
-                    val u = username.trim()
-                    localError = when {
-                        u.isEmpty() -> usernameRequired
-                        password.isEmpty() -> passwordRequired
-                        else -> null
-                    }
-                    if (localError == null) onLogin(u, password)
-                },
+                onClick = { submit() },
                 enabled = !state.loading,
                 modifier = Modifier.fillMaxWidth().height(AppSize.primaryButton),
                 shape = RoundedCornerShape(AppRadius.control),

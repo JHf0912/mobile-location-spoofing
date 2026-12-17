@@ -20,8 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -58,9 +58,11 @@ import com.snake.mobilespoofing.ui.theme.appColors
 /**
  * 「我的」 account tab.
  *
- * Not logged in: avatar placeholder + 登录 / 注册 buttons. Logged in: avatar initial, nickname,
- * @username, bio. Then 我的数据 (scenario + run-record counts), the server connection status
- * (from GET /api/health), and the 我的资料 / 账号安全 / 设置 / 关于 / 退出登录 rows.
+ * Not logged in: avatar placeholder + 登录 / 注册 buttons. Logged in: avatar initial, nickname
+ * and user id. Then 我的数据 (scenario + run-record counts), the server connection status
+ * (from GET /health), and the 管理入口 / 设置 / 关于 / 退出登录 rows.
+ *
+ * The live server has no profile-edit or password-change endpoint, so those rows are gone.
  */
 @Composable
 fun MeScreen(
@@ -69,8 +71,7 @@ fun MeScreen(
     runRecordCount: Int,
     onLogin: () -> Unit,
     onRegister: () -> Unit,
-    onProfile: () -> Unit,
-    onChangePassword: () -> Unit,
+    onOpenAdmin: () -> Unit,
     onLogout: () -> Unit,
     onRefreshHealth: () -> Unit,
     modifier: Modifier = Modifier,
@@ -116,9 +117,7 @@ fun MeScreen(
             }
             item(key = "account-menu") {
                 AccountMenuCard(
-                    loggedIn = state.user != null,
-                    onProfile = onProfile,
-                    onChangePassword = onChangePassword,
+                    onOpenAdmin = onOpenAdmin,
                     onOpenSettings = { showSettings = true },
                     onOpenAbout = { showAbout = true },
                 )
@@ -274,7 +273,7 @@ private fun AccountHeaderCard(
 @Composable
 private fun AccountProfileRow(user: AuthUser) {
     val colors = MaterialTheme.appColors
-    val displayName = user.nickname.trim().ifBlank { user.username }
+    val displayName = user.nickname.trim().ifBlank { stringResource(R.string.account_nickname_empty_fallback) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
@@ -296,17 +295,10 @@ private fun AccountProfileRow(user: AuthUser) {
                 color = colors.ink,
             )
             Text(
-                text = "@${user.username}",
+                text = stringResource(R.string.account_user_id, user.id),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
             )
-            if (user.bio.isNotBlank()) {
-                Text(
-                    text = user.bio,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.ink,
-                )
-            }
         }
     }
 }
@@ -428,9 +420,7 @@ private fun ServerStatusCard(state: AccountUiState, onRefreshHealth: () -> Unit)
 
 @Composable
 private fun AccountMenuCard(
-    loggedIn: Boolean,
-    onProfile: () -> Unit,
-    onChangePassword: () -> Unit,
+    onOpenAdmin: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
@@ -443,19 +433,11 @@ private fun AccountMenuCard(
     ) {
         Column(Modifier.fillMaxWidth()) {
             AccountMenuRow(
-                icon = Icons.Default.Person,
-                title = stringResource(R.string.account_row_profile),
-                subtitle = stringResource(R.string.account_row_profile_sub),
-                enabled = loggedIn,
-                onClick = onProfile,
-            )
-            HorizontalDivider(color = colors.hairline)
-            AccountMenuRow(
-                icon = Icons.Default.Lock,
-                title = stringResource(R.string.account_row_security),
-                subtitle = stringResource(R.string.account_row_security_sub),
-                enabled = loggedIn,
-                onClick = onChangePassword,
+                icon = Icons.Default.Build,
+                title = stringResource(R.string.account_row_admin),
+                subtitle = stringResource(R.string.account_row_admin_sub),
+                enabled = true,
+                onClick = onOpenAdmin,
             )
             HorizontalDivider(color = colors.hairline)
             AccountMenuRow(

@@ -49,10 +49,7 @@
         </intent>
     </queries>
 
-    <!--
-      usesCleartextTraffic is for local development only: the course auth server runs on plain
-      HTTP at 127.0.0.1 / 10.0.2.2 (BuildConfig.API_BASE_URL). Production traffic would use TLS.
-    -->
+    <!-- All app traffic (accounts/social/admin) uses HTTPS to https://mobile.uhbijn.icu. -->
     <application
         android:name=".SpoofingApp"
         android:allowBackup="true"
@@ -63,7 +60,7 @@
         android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
         android:theme="@style/Theme.MobileLocationSpoofing">
 
         <meta-data

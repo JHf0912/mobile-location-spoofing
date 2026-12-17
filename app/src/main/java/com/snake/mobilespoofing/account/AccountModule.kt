@@ -7,8 +7,8 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 /**
- * Binds the auth HTTP client for Hilt. The base URL is the compile-time `BuildConfig.API_BASE_URL`
- * (read from .env by app/build.gradle.kts, default `http://127.0.0.1:8000`).
+ * Binds the auth HTTP client for Hilt. The base URL is the compile-time
+ * `BuildConfig.API_BASE_URL` (read from .env; the live server is https://mobile.uhbijn.icu).
  */
 @Module
 @InstallIn(SingletonComponent::class)

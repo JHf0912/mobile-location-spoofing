@@ -11,12 +11,21 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.snake.mobilespoofing.R
-import com.snake.mobilespoofing.account.AuthException
-import com.snake.mobilespoofing.account.AuthNetworkException
+import com.snake.mobilespoofing.account.AuthApiException
 import com.snake.mobilespoofing.account.AuthRepository
+import com.snake.mobilespoofing.account.isUnauthorized
+import com.snake.mobilespoofing.admin.AdminApi
+import com.snake.mobilespoofing.admin.AdminApiException
+import com.snake.mobilespoofing.admin.isBadKey
 import com.snake.mobilespoofing.ai.AiAssistantController
 import com.snake.mobilespoofing.ai.LlmConfig
 import com.snake.mobilespoofing.ai.ScenarioDraft
+import com.snake.mobilespoofing.ai.action.AiActionCatalog
+import com.snake.mobilespoofing.ai.action.AiActionContext
+import com.snake.mobilespoofing.ai.action.AiActionParser
+import com.snake.mobilespoofing.ai.action.AiPlan
+import com.snake.mobilespoofing.ai.action.AppAiAction
+import com.snake.mobilespoofing.ai.action.LocalAiCommandParser
 import com.snake.mobilespoofing.core.data.ChatConversationEntity
 import com.snake.mobilespoofing.core.data.ChatMessageEntity
 import com.snake.mobilespoofing.core.data.ChatRepository
@@ -41,6 +50,10 @@ import com.snake.mobilespoofing.core.model.canStartNewSession
 import com.snake.mobilespoofing.core.model.isSessionActive
 import com.snake.mobilespoofing.domain.StartMockUseCase
 import com.snake.mobilespoofing.domain.StopMockUseCase
+import com.snake.mobilespoofing.social.SocialApi
+import com.snake.mobilespoofing.social.SocialApiException
+import com.snake.mobilespoofing.social.isUnauthorized
+import com.snake.mobilespoofing.ui.admin.AdminUiState
 import com.snake.mobilespoofing.ui.input.CoordinateParseError
 import com.snake.mobilespoofing.ui.input.CoordinateParseResult
 import com.snake.mobilespoofing.ui.input.parseCoordinateInput
@@ -50,6 +63,10 @@ import com.snake.mobilespoofing.ui.chat.ChatIntentRouter
 import com.snake.mobilespoofing.ui.chat.ChatMessageKind
 import com.snake.mobilespoofing.ui.chat.ChatPrompts
 import com.snake.mobilespoofing.ui.chat.ChatRole
+import com.snake.mobilespoofing.ui.chat.AiActionConfirmation
+import com.snake.mobilespoofing.ui.chat.AiActionConfirmationDecision
+import com.snake.mobilespoofing.ui.chat.AiActionExecutor
+import com.snake.mobilespoofing.ui.chat.AiActionText
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_NAME_MAX_LENGTH
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_AI
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_MANUAL
@@ -85,12 +102,17 @@ class MainViewModel @Inject constructor(
     private val runRecordRepository: RunRecordRepository,
     private val chatRepository: ChatRepository,
     private val authRepository: AuthRepository,
+    private val socialApi: SocialApi,
+    private val adminApi: AdminApi,
     private val savedStateHandle: SavedStateHandle,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+
+    /** Executes a validated [AppAiAction] against this ViewModel's own operations. */
+    private val aiActionExecutor = AiActionExecutor(this)
 
     /** The startup fix is requested at most once per ViewModel, never on every resume. */
     private var defaultLocationRequested = false
@@ -674,6 +696,7 @@ class MainViewModel @Inject constructor(
                     messages = emptyList(),
                     error = null,
                     retryText = null,
+                    pendingActions = emptyList(),
                 ),
             )
         }
@@ -699,74 +722,54 @@ class MainViewModel @Inject constructor(
 
     private suspend fun replyToChat(conversationId: Long, text: String) {
         try {
-            if (ChatIntentRouter.classify(text) == ChatIntent.SCENARIO_REQUEST) {
-                val outcome = AiAssistantController(chatLlmClient).generate(text)
-                val now = System.currentTimeMillis()
-                val draft = outcome.draft
-                if (draft != null) {
-                    chatRepository.insertMessage(
-                        ChatMessageEntity(
-                            conversationId = conversationId,
-                            role = ChatRole.ASSISTANT,
-                            content = ChatDraftCodec.encode(draft),
-                            kind = ChatMessageKind.SCENARIO_DRAFT,
-                            createdAt = now,
-                        ),
-                    )
-                    outcome.warning?.takeIf { it.isNotBlank() }?.let { warning ->
-                        chatRepository.insertMessage(
-                            ChatMessageEntity(
-                                conversationId = conversationId,
-                                role = ChatRole.ASSISTANT,
-                                content = warning,
-                                kind = ChatMessageKind.TEXT,
-                                createdAt = now + 1,
-                            ),
-                        )
+            val pending = _uiState.value.chat.pendingActions
+            if (pending.isNotEmpty()) {
+                when (AiActionConfirmation.classify(text)) {
+                    AiActionConfirmationDecision.CONFIRM -> {
+                        clearPendingActions()
+                        val results = aiActionExecutor.executeAll(pending)
+                        insertAssistantText(conversationId, results.joinToString("\n") { it.message })
+                        return
                     }
-                } else {
-                    chatRepository.insertMessage(
-                        ChatMessageEntity(
-                            conversationId = conversationId,
-                            role = ChatRole.ASSISTANT,
-                            content = outcome.error?.takeIf { it.isNotBlank() }
-                                ?: appContext.getString(R.string.chat_scenario_failed),
-                            kind = ChatMessageKind.TEXT,
-                            createdAt = now,
-                        ),
-                    )
+                    AiActionConfirmationDecision.CANCEL -> {
+                        clearPendingActions()
+                        insertAssistantText(conversationId, appContext.getString(R.string.chat_action_cancelled))
+                        return
+                    }
+                    // Any other text is a new instruction: drop the pending actions and handle it.
+                    null -> clearPendingActions()
                 }
-                chatRepository.touchConversation(conversationId, now)
-                _uiState.update {
-                    it.copy(chat = it.chat.copy(sending = false, error = null, retryText = null))
-                }
-                return
             }
 
             val client = chatLlmClient
-            val reply = if (client == null) {
-                appContext.getString(R.string.chat_no_llm_reply)
-            } else {
-                val history = chatRepository.observeMessages(conversationId).first()
-                ChatPrompts.normalizeReply(
-                    client.complete(
-                        systemPrompt = ChatPrompts.SYSTEM_PROMPT,
-                        userText = ChatPrompts.buildUserMessage(history),
-                    ),
-                )
+            if (client == null) {
+                // No LLM key: the deterministic local command parser is the action path.
+                val localPlan = LocalAiCommandParser.parse(text)
+                if (localPlan != null) {
+                    deliverAiPlan(conversationId, localPlan)
+                    return
+                }
+                insertAssistantText(conversationId, appContext.getString(R.string.chat_no_llm_reply))
+                return
             }
-            val now = System.currentTimeMillis()
-            chatRepository.insertMessage(
-                ChatMessageEntity(
-                    conversationId = conversationId,
-                    role = ChatRole.ASSISTANT,
-                    content = reply,
-                    kind = ChatMessageKind.TEXT,
-                    createdAt = now,
+
+            val history = chatRepository.observeMessages(conversationId).first()
+            val userText = ChatPrompts.buildUserMessage(history)
+            val raw = client.complete(AiActionContext.systemPrompt(aiStateSummary()), userText)
+            val plan = AiActionParser.parsePlan(raw)
+            if (plan != null) {
+                deliverAiPlan(conversationId, plan)
+                return
+            }
+
+            // Not an action-plan JSON reply: fall back to the pre-existing plain chat prompt.
+            val reply = ChatPrompts.normalizeReply(
+                client.complete(
+                    systemPrompt = ChatPrompts.SYSTEM_PROMPT,
+                    userText = userText,
                 ),
             )
-            chatRepository.touchConversation(conversationId, now)
-            _uiState.update { it.copy(chat = it.chat.copy(sending = false, error = null, retryText = null)) }
+            insertAssistantText(conversationId, reply)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -774,6 +777,55 @@ class MainViewModel @Inject constructor(
                 it.copy(chat = it.chat.copy(sending = false, error = chatErrorMessage(e), retryText = text))
             }
         }
+    }
+
+    private fun aiStateSummary(): String = AiActionText.stateSummary(_uiState.value)
+
+    private fun clearPendingActions() {
+        if (_uiState.value.chat.pendingActions.isNotEmpty()) {
+            _uiState.update { it.copy(chat = it.chat.copy(pendingActions = emptyList())) }
+        }
+    }
+
+    /** Appends one ASSISTANT text message and settles the chat sending flags. */
+    private suspend fun insertAssistantText(conversationId: Long, text: String) {
+        val now = System.currentTimeMillis()
+        chatRepository.insertMessage(
+            ChatMessageEntity(
+                conversationId = conversationId,
+                role = ChatRole.ASSISTANT,
+                content = text,
+                kind = ChatMessageKind.TEXT,
+                createdAt = now,
+            ),
+        )
+        chatRepository.touchConversation(conversationId, now)
+        _uiState.update { it.copy(chat = it.chat.copy(sending = false, error = null, retryText = null)) }
+    }
+
+    /**
+     * Hands a parsed [AiPlan] to the executor. Confirmation-required actions are parked in
+     * `chat.pendingActions` and answered with 「确认执行吗？」; the next 确认/取消 resolves them.
+     */
+    private suspend fun deliverAiPlan(conversationId: Long, plan: AiPlan) {
+        val reply = plan.reply.trim()
+        if (plan.actions.isEmpty()) {
+            insertAssistantText(conversationId, reply.ifEmpty { appContext.getString(R.string.chat_error_generic) })
+            return
+        }
+        if (plan.actions.any { AiActionCatalog.isConfirmationRequired(it) }) {
+            _uiState.update { it.copy(chat = it.chat.copy(pendingActions = plan.actions)) }
+            val message = listOf(reply, AiActionConfirmation.prompt(plan.actions))
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+            insertAssistantText(conversationId, message)
+            return
+        }
+        val results = aiActionExecutor.executeAll(plan.actions)
+        val message = listOf(reply, results.joinToString("\n") { it.message })
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+        insertAssistantText(conversationId, message)
     }
 
     private fun chatErrorMessage(error: Throwable): String =
@@ -801,12 +853,10 @@ class MainViewModel @Inject constructor(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: AuthException) {
-                if (e.httpStatus == 401) {
+            } catch (e: AuthApiException) {
+                if (e.isUnauthorized) {
                     authRepository.clearSession()
-                    _uiState.update {
-                        it.copy(account = it.account.copy(user = null, checking = false, error = null))
-                    }
+                    onSessionCleared()
                 } else {
                     _uiState.update {
                         it.copy(
@@ -856,19 +906,18 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun login(username: String, password: String) {
+    fun login(nickname: String, password: String) {
         if (_uiState.value.account.loading) return
         _uiState.update { it.copy(account = it.account.copy(loading = true, error = null)) }
         viewModelScope.launch {
             try {
-                val session = authRepository.login(username.trim(), password)
+                val session = authRepository.login(nickname.trim(), password)
                 _uiState.update {
                     it.copy(
                         account = it.account.copy(
                             user = session.user,
                             loading = false,
                             error = null,
-                            notice = null,
                             serverConnected = true,
                             serverError = null,
                         ),
@@ -882,18 +931,24 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun register(username: String, password: String, nickname: String) {
+    /**
+     * Registers a new account. The live `/api/register` returns a token immediately, so a
+     * successful registration also signs the user in (`account.user` is set).
+     */
+    fun register(nickname: String, password: String) {
         if (_uiState.value.account.loading) return
         _uiState.update { it.copy(account = it.account.copy(loading = true, error = null)) }
         viewModelScope.launch {
             try {
-                authRepository.register(username.trim(), password, nickname.trim().ifEmpty { null })
+                val session = authRepository.register(nickname.trim(), password)
                 _uiState.update {
                     it.copy(
                         account = it.account.copy(
+                            user = session.user,
                             loading = false,
                             error = null,
-                            registerSuccessUsername = username.trim(),
+                            serverConnected = true,
+                            serverError = null,
                         ),
                     )
                 }
@@ -906,75 +961,25 @@ class MainViewModel @Inject constructor(
     }
 
     fun logout() {
-        authRepository.clearSession()
+        viewModelScope.launch {
+            try {
+                authRepository.logout()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // AuthRepository.logout clears the local session in its finally block.
+            }
+            onSessionCleared()
+        }
+    }
+
+    /** Clears everything that only exists while a session is signed in. */
+    private fun onSessionCleared() {
         _uiState.update {
             it.copy(
-                account = it.account.copy(
-                    user = null,
-                    error = null,
-                    notice = null,
-                    registerSuccessUsername = null,
-                ),
+                account = it.account.copy(user = null, error = null, checking = false),
+                social = com.snake.mobilespoofing.ui.social.SocialUiState(),
             )
-        }
-    }
-
-    fun updateProfile(nickname: String, email: String?, bio: String) {
-        val token = authRepository.cachedSession()?.token
-        if (token == null) {
-            _uiState.update {
-                it.copy(account = it.account.copy(error = appContext.getString(R.string.account_not_logged_in)))
-            }
-            return
-        }
-        _uiState.update { it.copy(account = it.account.copy(loading = true, error = null, notice = null)) }
-        viewModelScope.launch {
-            try {
-                val user = authRepository.updateProfile(token, nickname, email, bio)
-                _uiState.update {
-                    it.copy(
-                        account = it.account.copy(
-                            user = user,
-                            loading = false,
-                            error = null,
-                            notice = appContext.getString(R.string.account_profile_saved),
-                        ),
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update { it.copy(account = it.account.copy(loading = false, error = accountErrorMessage(e))) }
-            }
-        }
-    }
-
-    fun changePassword(oldPassword: String, newPassword: String) {
-        val token = authRepository.cachedSession()?.token
-        if (token == null) {
-            _uiState.update {
-                it.copy(account = it.account.copy(error = appContext.getString(R.string.account_not_logged_in)))
-            }
-            return
-        }
-        _uiState.update { it.copy(account = it.account.copy(loading = true, error = null, notice = null)) }
-        viewModelScope.launch {
-            try {
-                authRepository.changePassword(token, oldPassword, newPassword)
-                _uiState.update {
-                    it.copy(
-                        account = it.account.copy(
-                            loading = false,
-                            error = null,
-                            notice = appContext.getString(R.string.account_change_password_success),
-                        ),
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update { it.copy(account = it.account.copy(loading = false, error = accountErrorMessage(e))) }
-            }
         }
     }
 
@@ -984,30 +989,15 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun clearAccountNotice() {
-        if (_uiState.value.account.notice != null) {
-            _uiState.update { it.copy(account = it.account.copy(notice = null)) }
-        }
-    }
-
-    fun clearRegisterSuccess() {
-        if (_uiState.value.account.registerSuccessUsername != null) {
-            _uiState.update { it.copy(account = it.account.copy(registerSuccessUsername = null)) }
-        }
-    }
-
     private fun accountErrorMessage(error: Throwable): String = when (error) {
-        is AuthNetworkException -> appContext.getString(
-            R.string.account_error_network,
-            error.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.account_error_generic),
-        )
-        is AuthException -> when (error.code) {
-            "USERNAME_TAKEN" -> appContext.getString(R.string.account_error_username_taken)
-            "UNAUTHORIZED", "INVALID_CREDENTIALS", "INVALID_TOKEN" ->
-                error.message?.takeIf { it.isNotBlank() }
-                    ?: appContext.getString(R.string.account_error_unauthorized)
-            else -> error.message?.takeIf { it.isNotBlank() }
-                ?: appContext.getString(R.string.account_error_generic)
+        is AuthApiException -> when {
+            error.status == 0 -> appContext.getString(
+                R.string.account_error_network,
+                error.message.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.account_error_generic),
+            )
+            error.message.isNotBlank() -> error.message
+            error.status == 401 -> appContext.getString(R.string.account_error_unauthorized)
+            else -> appContext.getString(R.string.account_error_generic)
         }
         else -> error.message?.takeIf { it.isNotBlank() }
             ?: appContext.getString(R.string.account_error_generic)
@@ -1294,6 +1284,758 @@ class MainViewModel @Inject constructor(
 
     private fun favoritesLoadFailureMessage(error: Throwable): String =
         appContext.getString(R.string.msg_load_favorites_failed, error.message.orEmpty())
+
+    // ---- Navigation (also driven by AI actions) ------------------------------------------
+
+    fun onTabSelected(tab: AppTab) {
+        _uiState.update { it.copy(currentTab = tab, currentScreen = AppScreen.HOME) }
+    }
+
+    fun navigateTo(screen: AppScreen) {
+        _uiState.update { it.copy(currentScreen = screen) }
+    }
+
+    // ---- AI action primitives --------------------------------------------------------------
+
+    fun aiSetPoint(latitude: Double, longitude: Double) {
+        updateEditorState { state ->
+            state.copy(
+                mode = SimulationMode.STATIC,
+                selectedPoint = GeoPoint(latitude, longitude, CoordType.WGS84),
+                message = null,
+            )
+        }
+    }
+
+    fun aiSetRoute(points: List<GeoPoint>, speed: TravelSpeeds?, endBehavior: EndBehavior?) {
+        updateEditorState { state ->
+            state.copy(
+                mode = SimulationMode.ROUTE,
+                routeWaypoints = points,
+                travelSpeed = speed ?: state.travelSpeed,
+                endBehavior = endBehavior ?: state.endBehavior,
+                message = null,
+            )
+        }
+    }
+
+    /** Appends one WGS84 waypoint; false when the saved-state cap is reached. */
+    fun aiAddWaypoint(latitude: Double, longitude: Double): Boolean {
+        val point = GeoPoint(latitude, longitude, CoordType.WGS84)
+        val appended = appendRouteWaypoint(_uiState.value.routeWaypoints, point)
+        if (appended is RouteAppendResult.Full) return false
+        updateEditorState { state ->
+            state.copy(
+                mode = SimulationMode.ROUTE,
+                routeWaypoints = (appended as RouteAppendResult.Appended).waypoints,
+                message = null,
+            )
+        }
+        return true
+    }
+
+    suspend fun aiUseCurrentLocation(): Boolean {
+        val point = currentLocationSource.current() ?: return false
+        updateEditorState {
+            it.copy(mode = SimulationMode.STATIC, selectedPoint = point, message = null)
+        }
+        return true
+    }
+
+    suspend fun aiAddFavorite(name: String): Boolean {
+        val state = _uiState.value
+        if (state.mode != SimulationMode.STATIC) return false
+        val target = state.selectedPoint ?: return false
+        favoriteRepository.save(name, target)
+        return true
+    }
+
+    suspend fun aiDeleteFavorite(name: String): Boolean {
+        val item = _uiState.value.favorites.firstOrNull { it.name == name.trim() } ?: return false
+        favoriteRepository.delete(item.id)
+        return true
+    }
+
+    fun aiSaveScenario(name: String): Boolean {
+        if (scenarioNameError(name.trim()) != null) return false
+        if (_uiState.value.currentScenarioPoints() == null) return false
+        saveCurrentAsScenario(name)
+        return true
+    }
+
+    fun aiLoadScenario(name: String): Boolean {
+        val entity = _uiState.value.scenarios.firstOrNull { it.name == name.trim() } ?: return false
+        applyScenario(entity)
+        return true
+    }
+
+    fun aiDeleteScenario(name: String): Boolean {
+        val entity = _uiState.value.scenarios.firstOrNull { it.name == name.trim() } ?: return false
+        deleteScenario(entity.id)
+        return true
+    }
+
+    /** Generates a scenario draft for the AI chat; the draft is not applied to the editor. */
+    suspend fun aiGenerateScenario(text: String): com.snake.mobilespoofing.ai.AiGenerationOutcome =
+        AiAssistantController(chatLlmClient).generate(text)
+
+    /** Publishes a generated draft into the active AI chat as a SCENARIO_DRAFT message. */
+    suspend fun aiPublishScenarioDraft(draft: ScenarioDraft) {
+        val conversationId = _uiState.value.chat.activeConversationId ?: return
+        chatRepository.insertMessage(
+            ChatMessageEntity(
+                conversationId = conversationId,
+                role = ChatRole.ASSISTANT,
+                content = ChatDraftCodec.encode(draft),
+                kind = ChatMessageKind.SCENARIO_DRAFT,
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    // ---- 聊天 tab: live social API ---------------------------------------------------------
+
+    private fun socialErrorText(error: Throwable): String = when (error) {
+        is SocialApiException -> if (error.status == 0) {
+            appContext.getString(
+                R.string.social_error_network,
+                error.message.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.social_error_generic),
+            )
+        } else {
+            error.message.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.social_error_generic)
+        }
+        else -> error.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.social_error_generic)
+    }
+
+    /** A 401 from any social call: drop the cached session and let the screens show 去登录. */
+    private fun onSocialUnauthorized() {
+        authRepository.clearSession()
+        onSessionCleared()
+    }
+
+    fun refreshSocialConversations() {
+        val token = authRepository.cachedToken() ?: return
+        val social = _uiState.value.social
+        if (social.conversationsLoading) return
+        _uiState.update {
+            it.copy(social = it.social.copy(conversationsLoading = true, conversationsError = null))
+        }
+        viewModelScope.launch {
+            try {
+                val list = socialApi.listConversations(token)
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            conversations = list,
+                            conversationsLoading = false,
+                            conversationsLoaded = true,
+                            conversationsError = null,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            conversationsLoading = false,
+                            conversationsError = socialErrorText(e),
+                        ),
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            conversationsLoading = false,
+                            conversationsError = socialErrorText(e),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun openSocialConversation(conversation: com.snake.mobilespoofing.social.ConversationDto) {
+        _uiState.update {
+            it.copy(
+                social = it.social.copy(
+                    activeConversationId = conversation.id,
+                    activeConversationName = conversation.name,
+                    activeConversationType = conversation.type,
+                    messages = emptyList(),
+                    messagesLoading = true,
+                    messagesError = null,
+                    input = "",
+                    sending = false,
+                ),
+            )
+        }
+        viewModelScope.launch { loadInitialSocialMessages(conversation.id) }
+    }
+
+    private suspend fun loadInitialSocialMessages(conversationId: Long) {
+        val token = authRepository.cachedToken() ?: return
+        try {
+            val messages = socialApi.listMessages(token, conversationId, after = 0, limit = 200)
+            _uiState.update { state ->
+                if (state.social.activeConversationId != conversationId) state
+                else state.copy(
+                    social = state.social.copy(
+                        messages = messages,
+                        messagesLoading = false,
+                        messagesError = null,
+                    ),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SocialApiException) {
+            if (e.isUnauthorized) {
+                onSocialUnauthorized()
+                return
+            }
+            _uiState.update { state ->
+                if (state.social.activeConversationId != conversationId) state
+                else state.copy(
+                    social = state.social.copy(
+                        messagesLoading = false,
+                        messagesError = socialErrorText(e),
+                    ),
+                )
+            }
+        } catch (e: Exception) {
+            _uiState.update { state ->
+                if (state.social.activeConversationId != conversationId) state
+                else state.copy(
+                    social = state.social.copy(
+                        messagesLoading = false,
+                        messagesError = socialErrorText(e),
+                    ),
+                )
+            }
+        }
+    }
+
+    fun closeSocialConversation() {
+        _uiState.update {
+            it.copy(
+                social = it.social.copy(
+                    activeConversationId = null,
+                    activeConversationName = "",
+                    activeConversationType = "",
+                    messages = emptyList(),
+                    messagesLoading = false,
+                    messagesError = null,
+                    input = "",
+                    sending = false,
+                ),
+            )
+        }
+    }
+
+    /** Poll with `after = 最后一个消息 id` while the room's composer is visible (every 5 s). */
+    fun pollSocialMessages() {
+        val social = _uiState.value.social
+        val conversationId = social.activeConversationId ?: return
+        if (social.messagesLoading || social.sending) return
+        val token = authRepository.cachedToken() ?: return
+        val after = social.messages.maxOfOrNull { it.id } ?: 0L
+        viewModelScope.launch {
+            try {
+                val newer = socialApi.listMessages(token, conversationId, after = after, limit = 50)
+                if (newer.isEmpty()) return@launch
+                _uiState.update { state ->
+                    if (state.social.activeConversationId != conversationId) return@update state
+                    val known = state.social.messages.mapTo(HashSet()) { it.id }
+                    val fresh = newer.filter { it.id !in known }
+                    if (fresh.isEmpty()) return@update state
+                    state.copy(social = state.social.copy(messages = state.social.messages + fresh))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                // A polling failure must not wipe the messages already on screen.
+                _uiState.update {
+                    it.copy(social = it.social.copy(messagesError = socialErrorText(e)))
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(social = it.social.copy(messagesError = socialErrorText(e))) }
+            }
+        }
+    }
+
+    fun onSocialInputChange(text: String) {
+        _uiState.update { it.copy(social = it.social.copy(input = text.take(SOCIAL_MAX_INPUT))) }
+    }
+
+    /** Clears a failed room load and retries the initial 200-message fetch. */
+    fun retrySocialMessages() {
+        val conversationId = _uiState.value.social.activeConversationId ?: return
+        _uiState.update { it.copy(social = it.social.copy(messagesLoading = true, messagesError = null)) }
+        viewModelScope.launch { loadInitialSocialMessages(conversationId) }
+    }
+
+    fun sendSocialMessage() {
+        val social = _uiState.value.social
+        val conversationId = social.activeConversationId ?: return
+        val text = social.input.trim()
+        if (text.isEmpty() || social.sending) return
+        val token = authRepository.cachedToken() ?: return
+        _uiState.update { it.copy(social = it.social.copy(sending = true, messagesError = null)) }
+        viewModelScope.launch {
+            try {
+                val id = socialApi.sendMessage(token, conversationId, text)
+                val user = _uiState.value.account.user
+                val message = com.snake.mobilespoofing.social.MessageDto(
+                    id = id,
+                    senderId = user?.id ?: 0L,
+                    senderNickname = user?.nickname.orEmpty(),
+                    kind = "text",
+                    content = text,
+                    createdAt = System.currentTimeMillis(),
+                )
+                _uiState.update { state ->
+                    if (state.social.activeConversationId != conversationId) state
+                    else state.copy(
+                        social = state.social.copy(
+                            messages = state.social.messages + message,
+                            input = "",
+                            sending = false,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(social = it.social.copy(sending = false, messagesError = socialErrorText(e)))
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(social = it.social.copy(sending = false, messagesError = socialErrorText(e)))
+                }
+            }
+        }
+    }
+
+    fun loadSocialFriends() {
+        val token = authRepository.cachedToken() ?: return
+        if (_uiState.value.social.friendsLoading) return
+        _uiState.update { it.copy(social = it.social.copy(friendsLoading = true, friendsError = null)) }
+        viewModelScope.launch {
+            try {
+                val friends = socialApi.listFriends(token)
+                val requests = socialApi.listFriendRequests(token)
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            friends = friends,
+                            friendRequests = requests,
+                            friendsLoading = false,
+                            friendsError = null,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(social = it.social.copy(friendsLoading = false, friendsError = socialErrorText(e)))
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(social = it.social.copy(friendsLoading = false, friendsError = socialErrorText(e)))
+                }
+            }
+        }
+    }
+
+    fun onSocialUserQueryChange(text: String) {
+        _uiState.update { it.copy(social = it.social.copy(userQuery = text.take(50))) }
+    }
+
+    fun searchSocialUsers() {
+        val query = _uiState.value.social.userQuery.trim()
+        if (query.isEmpty()) return
+        val token = authRepository.cachedToken() ?: return
+        if (_uiState.value.social.searching) return
+        _uiState.update { it.copy(social = it.social.copy(searching = true, searchError = null)) }
+        viewModelScope.launch {
+            try {
+                val users = socialApi.searchUsers(token, query)
+                _uiState.update {
+                    it.copy(social = it.social.copy(userResults = users, searching = false, searchError = null))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(social = it.social.copy(searching = false, searchError = socialErrorText(e)))
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(social = it.social.copy(searching = false, searchError = socialErrorText(e)))
+                }
+            }
+        }
+    }
+
+    fun sendSocialFriendRequest(nickname: String) {
+        val token = authRepository.cachedToken() ?: return
+        viewModelScope.launch {
+            try {
+                socialApi.sendFriendRequest(token, nickname)
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            actionMessage = appContext.getString(R.string.social_friend_request_sent, nickname),
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            }
+        }
+    }
+
+    fun acceptSocialFriendRequest(requestId: Long) {
+        val token = authRepository.cachedToken() ?: return
+        viewModelScope.launch {
+            try {
+                socialApi.acceptFriendRequest(token, requestId)
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            friendRequests = it.social.friendRequests.filterNot { r -> r.id == requestId },
+                            actionMessage = appContext.getString(R.string.social_friend_accepted),
+                        ),
+                    )
+                }
+                loadSocialFriends()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            }
+        }
+    }
+
+    /** Create (or get) a dm with [nickname] and open its room. */
+    fun createSocialDm(nickname: String) {
+        val token = authRepository.cachedToken() ?: return
+        viewModelScope.launch {
+            try {
+                val id = socialApi.createDm(token, nickname)
+                openSocialConversation(
+                    com.snake.mobilespoofing.social.ConversationDto(id = id, type = "dm", name = nickname),
+                )
+                navigateTo(AppScreen.CHAT_ROOM)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            }
+        }
+    }
+
+    fun createSocialGroup(name: String, members: List<String>) {
+        val token = authRepository.cachedToken() ?: return
+        viewModelScope.launch {
+            try {
+                val id = socialApi.createGroup(token, name, members)
+                openSocialConversation(
+                    com.snake.mobilespoofing.social.ConversationDto(id = id, type = "group", name = name),
+                )
+                navigateTo(AppScreen.CHAT_ROOM)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            }
+        }
+    }
+
+    /** 群聊: add a member by nickname. The server rejects non-owner/admin with a message we show. */
+    fun addSocialMember(nickname: String) {
+        val token = authRepository.cachedToken() ?: return
+        val conversationId = _uiState.value.social.activeConversationId ?: return
+        viewModelScope.launch {
+            try {
+                socialApi.addMember(token, conversationId, nickname)
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            actionMessage = appContext.getString(R.string.social_member_added, nickname),
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            }
+        }
+    }
+
+    fun clearSocialActionMessage() {
+        if (_uiState.value.social.actionMessage != null) {
+            _uiState.update { it.copy(social = it.social.copy(actionMessage = null)) }
+        }
+    }
+
+    private suspend fun openChatWithNickname(nickname: String): Boolean {
+        val token = authRepository.cachedToken() ?: return false
+        return try {
+            val id = socialApi.createDm(token, nickname)
+            _uiState.update { it.copy(currentTab = AppTab.CHAT, currentScreen = AppScreen.HOME) }
+            openSocialConversation(
+                com.snake.mobilespoofing.social.ConversationDto(id = id, type = "dm", name = nickname),
+            )
+            navigateTo(AppScreen.CHAT_ROOM)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SocialApiException) {
+            if (e.isUnauthorized) onSocialUnauthorized()
+            false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    suspend fun aiOpenChat(nickname: String): Boolean = openChatWithNickname(nickname)
+
+    suspend fun aiSendChatMessage(nickname: String, text: String): Boolean {
+        val token = authRepository.cachedToken() ?: return false
+        return try {
+            val id = socialApi.createDm(token, nickname)
+            val messageId = socialApi.sendMessage(token, id, text)
+            val user = _uiState.value.account.user
+            val message = com.snake.mobilespoofing.social.MessageDto(
+                id = messageId,
+                senderId = user?.id ?: 0L,
+                senderNickname = user?.nickname.orEmpty(),
+                kind = "text",
+                content = text,
+                createdAt = System.currentTimeMillis(),
+            )
+            _uiState.update { state ->
+                if (state.social.activeConversationId == id) {
+                    state.copy(
+                        social = state.social.copy(
+                            messages = state.social.messages + message,
+                            sending = false,
+                        ),
+                    )
+                } else {
+                    state
+                }
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SocialApiException) {
+            if (e.isUnauthorized) onSocialUnauthorized()
+            false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    // ---- 管理入口 (admin) ------------------------------------------------------------------
+
+    private fun adminErrorText(error: Throwable): String = when (error) {
+        is AdminApiException -> if (error.status == 0) {
+            appContext.getString(
+                R.string.admin_error_network,
+                error.message.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.admin_error_generic),
+            )
+        } else {
+            error.message.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.admin_error_generic)
+        }
+        else -> error.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.admin_error_generic)
+    }
+
+    fun adminKeyChange(text: String) {
+        _uiState.update { it.copy(admin = it.admin.copy(key = text.take(200), authError = null)) }
+    }
+
+    /** Checks the admin key by calling stats once. A 401/403 means 密钥不正确. Not persisted. */
+    fun adminLogin() {
+        val admin = _uiState.value.admin
+        if (admin.authenticating) return
+        val key = admin.key.trim()
+        if (key.isEmpty()) {
+            _uiState.update { it.copy(admin = it.admin.copy(authError = appContext.getString(R.string.admin_key_required))) }
+            return
+        }
+        _uiState.update { it.copy(admin = it.admin.copy(authenticating = true, authError = null)) }
+        viewModelScope.launch {
+            try {
+                val stats = adminApi.stats(key)
+                _uiState.update {
+                    it.copy(
+                        admin = it.admin.copy(
+                            authenticating = false,
+                            authenticated = true,
+                            stats = stats,
+                            error = null,
+                            authError = null,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AdminApiException) {
+                _uiState.update {
+                    it.copy(
+                        admin = it.admin.copy(
+                            authenticating = false,
+                            authenticated = false,
+                            stats = null,
+                            authError = if (e.isBadKey) {
+                                appContext.getString(R.string.admin_key_wrong)
+                            } else {
+                                adminErrorText(e)
+                            },
+                        ),
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        admin = it.admin.copy(
+                            authenticating = false,
+                            authError = adminErrorText(e),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun adminRefresh() {
+        val admin = _uiState.value.admin
+        if (!admin.authenticated || admin.loading) return
+        val key = admin.key.trim()
+        _uiState.update { it.copy(admin = it.admin.copy(loading = true, error = null)) }
+        viewModelScope.launch {
+            try {
+                val stats = adminApi.stats(key)
+                _uiState.update { it.copy(admin = it.admin.copy(stats = stats, loading = false, error = null)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AdminApiException) {
+                if (e.isBadKey) {
+                    _uiState.update {
+                        it.copy(
+                            admin = it.admin.copy(
+                                loading = false,
+                                authenticated = false,
+                                stats = null,
+                                authError = appContext.getString(R.string.admin_key_wrong),
+                            ),
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(admin = it.admin.copy(loading = false, error = adminErrorText(e))) }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(admin = it.admin.copy(loading = false, error = adminErrorText(e))) }
+            }
+        }
+    }
+
+    /** 禁止 / 恢复: true = block, false = unblock. The screen shows a confirm dialog first. */
+    fun adminSetBlocked(userId: Long, block: Boolean) {
+        val admin = _uiState.value.admin
+        if (admin.busyUserId != null) return
+        _uiState.update { it.copy(admin = it.admin.copy(busyUserId = userId, actionError = null)) }
+        viewModelScope.launch {
+            try {
+                if (block) adminApi.blockUser(admin.key.trim(), userId) else adminApi.unblockUser(admin.key.trim(), userId)
+                val stats = adminApi.stats(admin.key.trim())
+                _uiState.update {
+                    it.copy(admin = it.admin.copy(stats = stats, busyUserId = null, actionError = null))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AdminApiException) {
+                _uiState.update { it.copy(admin = it.admin.copy(busyUserId = null, actionError = adminErrorText(e))) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(admin = it.admin.copy(busyUserId = null, actionError = adminErrorText(e))) }
+            }
+        }
+    }
+
+    fun clearAdminActionError() {
+        if (_uiState.value.admin.actionError != null) {
+            _uiState.update { it.copy(admin = it.admin.copy(actionError = null)) }
+        }
+    }
+
+    /** Leaves the admin flow and forgets the key (no persistence). */
+    fun adminExit() {
+        _uiState.update { it.copy(admin = AdminUiState(), currentScreen = AppScreen.HOME) }
+    }
+
+    companion object {
+        const val SOCIAL_MAX_INPUT = 5000
+    }
 
     /**
      * The saved-state route cap also bounds the live editor, so a restore never truncates a route

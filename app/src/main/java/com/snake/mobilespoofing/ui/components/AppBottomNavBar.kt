@@ -1,6 +1,7 @@
 package com.snake.mobilespoofing.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Star
@@ -19,7 +20,8 @@ import com.snake.mobilespoofing.ui.AppTab
 import com.snake.mobilespoofing.ui.theme.appColors
 
 /**
- * The bottom-tab shell's navigation bar: three equal Material3 tabs — AI 助手 / 模拟定位 / 我的.
+ * The bottom-tab shell's navigation bar: four equal Material3 tabs —
+ * AI 助手 / 模拟定位 / 聊天 / 我的.
  *
  * Icons come from the already-declared material-icons-core artifact only (Star / Place / Person).
  * The visible label is also the icon's contentDescription, so TalkBack announces each tab.
@@ -56,6 +58,7 @@ fun AppBottomNavBar(
 private fun AppTab.labelRes(): Int = when (this) {
     AppTab.AI -> R.string.tab_ai
     AppTab.LOCATION -> R.string.tab_location
+    AppTab.CHAT -> R.string.tab_chat
     AppTab.ME -> R.string.tab_me
 }
 
@@ -63,5 +66,6 @@ private fun AppTab.icon(): ImageVector = when (this) {
     // The old top-bar AI entry used Star; keep the same icon for continuity.
     AppTab.AI -> Icons.Default.Star
     AppTab.LOCATION -> Icons.Default.Place
+    AppTab.CHAT -> Icons.Default.Email
     AppTab.ME -> Icons.Default.Person
 }

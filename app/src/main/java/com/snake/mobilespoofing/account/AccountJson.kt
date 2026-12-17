@@ -1,40 +1,49 @@
 package com.snake.mobilespoofing.account
 
+import com.snake.mobilespoofing.net.longOrZero
+import com.snake.mobilespoofing.net.stringOrEmpty
 import org.json.JSONObject
 
 /**
- * The auth server's JSON shapes, in one place.
+ * The live auth server's JSON shapes, in one place (see HANDOVER.md §7).
  *
  * Android ships `org.json`, so the app needs no extra serialization dependency; the JVM copy of
  * org.json is a test dependency, which makes these functions unit-testable without a device.
  */
 object AccountJson {
 
-    /** The `{"error":{"code":"...","message":"..."}}` body of a failed response. */
-    data class ApiError(val code: String?, val message: String?)
-
-    fun parseUser(json: JSONObject): AuthUser {
-        val username = json.optString("username")
-        val nickname = json.optString("nickname").ifBlank { username }
-        return AuthUser(
-            id = json.longOrZero("id"),
-            username = username,
-            nickname = nickname,
-            email = if (json.isNull("email")) null else json.optString("email").takeIf { it.isNotBlank() },
-            bio = json.optString("bio"),
-            createdAt = json.longOrZero("createdAt"),
-            lastLoginAt = json.optionalLong("lastLoginAt"),
-        )
-    }
+    /** `{"id":1,"nickname":"alice"}` — the `user` object of register / login responses. */
+    fun parseUser(json: JSONObject): AuthUser = AuthUser(
+        id = json.longOrZero("id"),
+        nickname = json.stringOrEmpty("nickname"),
+    )
 
     fun parseUser(text: String?): AuthUser? =
         if (text.isNullOrBlank()) null
         else runCatching { parseUser(JSONObject(text)) }.getOrNull()
 
-    /** `POST /api/auth/login` -> `{"token","expiresAt","user"}`. */
+    /**
+     * `GET /api/me` -> `{"user":{"session_id":3,"user_id":7,"nickname":"alice"}}`.
+     *
+     * The me shape calls the user id `user_id` (and also carries a `session_id` we do not use);
+     * the login/register shape calls it `id`. Tolerate both.
+     */
+    fun parseMe(json: JSONObject): AuthUser {
+        val user = json.optJSONObject("user") ?: json
+        val id = if (user.has("user_id")) user.longOrZero("user_id") else user.longOrZero("id")
+        return AuthUser(id = id, nickname = user.stringOrEmpty("nickname"))
+    }
+
+    fun parseMe(text: String?): AuthUser? =
+        if (text.isNullOrBlank()) null
+        else runCatching { parseMe(JSONObject(text)) }.getOrNull()
+
+    /**
+     * `POST /api/register` / `POST /api/login` ->
+     * `{"token":"...","user":{"id":1,"nickname":"alice"}}`.
+     */
     fun parseSession(json: JSONObject): AuthSession = AuthSession(
-        token = json.getString("token"),
-        expiresAt = json.longOrZero("expiresAt"),
+        token = json.optString("token"),
         user = parseUser(json.getJSONObject("user")),
     )
 
@@ -42,37 +51,29 @@ object AccountJson {
         if (text.isNullOrBlank()) null
         else runCatching { parseSession(JSONObject(text)) }.getOrNull()
 
-    /** The `user json` stored by [AuthSessionStore]. Never contains the token. */
-    fun serializeUser(user: AuthUser): String = JSONObject().apply {
-        put("id", user.id)
-        put("username", user.username)
-        put("nickname", user.nickname)
-        if (user.email == null) put("email", JSONObject.NULL) else put("email", user.email)
-        put("bio", user.bio)
-        put("createdAt", user.createdAt)
-        if (user.lastLoginAt == null) put("lastLoginAt", JSONObject.NULL) else put("lastLoginAt", user.lastLoginAt)
-    }.toString()
+    /** `GET /health` -> `{"ok":true,"ts":1797524884}`. */
+    fun parseHealth(json: JSONObject): ServerHealth = ServerHealth(
+        ok = json.optBoolean("ok", false),
+        ts = json.longOrZero("ts"),
+    )
 
-    fun parseError(body: String?): ApiError? {
+    fun parseHealth(text: String?): ServerHealth? =
+        if (text.isNullOrBlank()) null
+        else runCatching { parseHealth(JSONObject(text)) }.getOrNull()
+
+    /**
+     * The server's error body is a flat `{"error":"中文"}`; return that string, or null when the
+     * body has no error message (an empty body, an HTML error page, ...).
+     */
+    fun parseErrorMessage(body: String?): String? {
         if (body.isNullOrBlank()) return null
         val root = runCatching { JSONObject(body) }.getOrNull() ?: return null
-        val error = root.optJSONObject("error") ?: return null
-        return ApiError(
-            code = error.optString("code").takeIf { it.isNotBlank() },
-            message = error.optString("message").takeIf { it.isNotBlank() },
-        )
+        return (root.opt("error") as? String)?.takeIf { it.isNotBlank() }
     }
 
-    private fun JSONObject.longOrZero(key: String): Long = when (val value = opt(key)) {
-        is Number -> value.toLong()
-        is String -> value.toLongOrNull() ?: 0L
-        else -> 0L
-    }
-
-    private fun JSONObject.optionalLong(key: String): Long? = when (val value = opt(key)) {
-        null, JSONObject.NULL -> null
-        is Number -> value.toLong()
-        is String -> value.toLongOrNull()
-        else -> null
-    }
+    /** The cached `user` JSON written by [AuthSessionStore]. Never contains the token. */
+    fun serializeUser(user: AuthUser): String = JSONObject().apply {
+        put("id", user.id)
+        put("nickname", user.nickname)
+    }.toString()
 }

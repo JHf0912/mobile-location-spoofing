@@ -6,8 +6,9 @@ import javax.inject.Singleton
 /**
  * Single door to the auth server for the app: wraps [AuthApi] and owns the local session.
  *
- * Login saves the returned session (token + user) immediately; [me] is called with the cached
- * token by `MainViewModel.restoreSession()`. No password is stored or logged.
+ * Login/register save the returned session (token + user) immediately. No password is stored or
+ * logged. The live server has no profile-edit / change-password endpoints, so those repository
+ * methods do not exist.
  */
 @Singleton
 class AuthRepository @Inject constructor(
@@ -16,38 +17,51 @@ class AuthRepository @Inject constructor(
 ) {
     fun cachedSession(): AuthSession? = sessionStore.load()
 
-    fun getSession(): AuthSession? = sessionStore.load()
-
     fun cachedUser(): AuthUser? = sessionStore.getUser()
 
-    fun saveSession(session: AuthSession) = sessionStore.save(session)
+    fun cachedToken(): String? = sessionStore.load()?.token
 
     suspend fun health(): ServerHealth = api.health()
 
-    suspend fun register(username: String, password: String, nickname: String? = null): AuthUser =
-        api.register(username, password, nickname)
-
-    suspend fun login(username: String, password: String): AuthSession {
-        val session = api.login(username, password)
+    /** Registers and signs the new user in: the server returns a token right away. */
+    suspend fun register(nickname: String, pass: String): AuthSession {
+        val session = api.register(nickname, pass)
         sessionStore.save(session)
         return session
     }
 
-    suspend fun me(token: String): AuthUser = api.me(token)
+    suspend fun login(nickname: String, pass: String): AuthSession {
+        val session = api.login(nickname, pass)
+        sessionStore.save(session)
+        return session
+    }
 
-    suspend fun updateProfile(
-        token: String,
-        nickname: String? = null,
-        email: String? = null,
-        bio: String? = null,
-    ): AuthUser {
-        val user = api.updateProfile(token, nickname, email, bio)
-        sessionStore.updateUser(user)
+    /** Fetches the user for [token] and refreshes the cached user when it belongs to the session. */
+    suspend fun me(token: String): AuthUser {
+        val user = api.me(token)
+        if (sessionStore.load()?.token == token) sessionStore.updateUser(user)
         return user
     }
 
-    suspend fun changePassword(token: String, oldPassword: String, newPassword: String) {
-        api.changePassword(token, oldPassword, newPassword)
+    /**
+     * Revokes the current session on the server, then clears it locally. If the network call
+     * fails the local session is still cleared (the user is logged out on this device).
+     */
+    suspend fun logout() {
+        val token = sessionStore.load()?.token
+        try {
+            if (token != null) api.logout(token)
+        } finally {
+            sessionStore.clear()
+        }
+    }
+
+    suspend fun logout(token: String) {
+        try {
+            api.logout(token)
+        } finally {
+            sessionStore.clear()
+        }
     }
 
     fun saveUser(user: AuthUser) = sessionStore.updateUser(user)

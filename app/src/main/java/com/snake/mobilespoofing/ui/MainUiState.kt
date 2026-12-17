@@ -10,7 +10,9 @@ import com.snake.mobilespoofing.core.model.SessionState
 import com.snake.mobilespoofing.core.model.canStartNewSession
 import com.snake.mobilespoofing.core.model.isSessionActive
 import com.snake.mobilespoofing.ui.account.AccountUiState
+import com.snake.mobilespoofing.ui.admin.AdminUiState
 import com.snake.mobilespoofing.ui.chat.ChatUiState
+import com.snake.mobilespoofing.ui.social.SocialUiState
 
 /** What tapping the map means right now. */
 enum class SimulationMode { STATIC, ROUTE }
@@ -49,6 +51,14 @@ data class MainUiState(
     val chat: ChatUiState = ChatUiState(),
     /** State of the "我的" account tab (session, server health, form status). */
     val account: AccountUiState = AccountUiState(),
+    /** State of the 「聊天」 tab (conversations, room, friends). */
+    val social: SocialUiState = SocialUiState(),
+    /** State of the 管理入口 (admin) flow. */
+    val admin: AdminUiState = AdminUiState(),
+    /** Current bottom tab. Kept here so AI actions (OpenTab) and the state summary can see it. */
+    val currentTab: AppTab = AppTab.AI,
+    /** Current secondary page shown above the shell. */
+    val currentScreen: AppScreen = AppScreen.HOME,
 ) {
     val canStart: Boolean
         get() = when (mode) {

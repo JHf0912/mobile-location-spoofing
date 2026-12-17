@@ -1,78 +1,93 @@
 package com.snake.mobilespoofing.account
 
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccountJsonTest {
 
     @Test
-    fun `parseUser reads every field of the user shape`() {
-        val user = AccountJson.parseUser(
-            JSONObject(
-                """{"id":7,"username":"alice","nickname":"Alice","email":"a@example.com","bio":"hi","createdAt":1700000000000,"lastLoginAt":1700000001000}""",
-            ),
-        )
-
-        assertEquals(7L, user.id)
-        assertEquals("alice", user.username)
-        assertEquals("Alice", user.nickname)
-        assertEquals("a@example.com", user.email)
-        assertEquals("hi", user.bio)
-        assertEquals(1700000000000L, user.createdAt)
-        assertEquals(1700000001000L, user.lastLoginAt)
-    }
-
-    @Test
-    fun `parseUser tolerates missing optional fields`() {
-        val user = AccountJson.parseUser(JSONObject("""{"id":1,"username":"bob","nickname":null}"""))
-
-        assertEquals("bob", user.nickname)
-        assertNull(user.email)
-        assertEquals("", user.bio)
-        assertEquals(0L, user.createdAt)
-        assertNull(user.lastLoginAt)
-    }
-
-    @Test
-    fun `parseSession reads token expiry and user`() {
+    fun `parseSession reads token and user from the register login shape`() {
         val session = AccountJson.parseSession(
-            """{"token":"tok","expiresAt":1700000009999,"user":{"id":1,"username":"bob","nickname":"Bob"}}""",
+            """{"token":"tok_abc","user":{"id":7,"nickname":"alice"}}""",
         )
 
         assertNotNull(session)
-        assertEquals("tok", session!!.token)
-        assertEquals(1700000009999L, session.expiresAt)
-        assertEquals("bob", session.user.username)
+        assertEquals("tok_abc", session!!.token)
+        assertEquals(7L, session.user.id)
+        assertEquals("alice", session.user.nickname)
+    }
+
+    @Test
+    fun `parseMe reads user_id from the me wrapper`() {
+        val user = AccountJson.parseMe(
+            """{"user":{"session_id":3,"user_id":7,"nickname":"alice"}}""",
+        )
+
+        assertNotNull(user)
+        assertEquals(7L, user!!.id)
+        assertEquals("alice", user.nickname)
+    }
+
+    @Test
+    fun `parseMe falls back to id when user_id is absent`() {
+        val user = AccountJson.parseMe("""{"user":{"id":9,"nickname":"bob"}}""")
+        assertEquals(9L, user!!.id)
+        assertEquals("bob", user.nickname)
+    }
+
+    @Test
+    fun `parseHealth reads ok and ts`() {
+        val health = AccountJson.parseHealth("""{"ok":true,"ts":1797524884}""")
+
+        assertNotNull(health)
+        assertTrue(health!!.ok)
+        assertEquals(1797524884L, health.ts)
+        assertEquals(ServerHealth(ok = true, ts = 1797524884L), health)
+    }
+
+    @Test
+    fun `parseErrorMessage reads the flat error string`() {
+        assertEquals("昵称已被占用", AccountJson.parseErrorMessage("""{"error":"昵称已被占用"}"""))
+        assertEquals("昵称或密码错误", AccountJson.parseErrorMessage("""{"error":"昵称或密码错误"}"""))
+        assertNull(AccountJson.parseErrorMessage("not json"))
+        assertNull(AccountJson.parseErrorMessage("{}"))
+        assertNull(AccountJson.parseErrorMessage(""))
+        assertNull(AccountJson.parseErrorMessage(null))
     }
 
     @Test
     fun `serializeUser round trips through parseUser`() {
-        val user = AuthUser(
-            id = 3,
-            username = "carol",
-            nickname = "Carol",
-            email = null,
-            bio = "bio",
-            createdAt = 5L,
-            lastLoginAt = 6L,
-        )
+        val user = AuthUser(id = 3, nickname = "Carol")
 
-        val back = AccountJson.parseUser(AccountJson.serializeUser(user))
-
-        assertEquals(user, back)
+        assertEquals(user, AccountJson.parseUser(AccountJson.serializeUser(user)))
     }
 
     @Test
-    fun `parseError reads the documented error shape`() {
-        val error = AccountJson.parseError("""{"error":{"code":"USERNAME_TAKEN","message":"用户名已存在"}}""")
+    fun `parseUser tolerates missing fields`() {
+        val user = AccountJson.parseUser("""{"id":1}""")
 
-        assertNotNull(error)
-        assertEquals("USERNAME_TAKEN", error!!.code)
-        assertEquals("用户名已存在", error.message)
-        assertNull(AccountJson.parseError("not json"))
-        assertNull(AccountJson.parseError("{}"))
+        assertEquals(1L, user!!.id)
+        assertEquals("", user.nickname)
+        assertNull(AccountJson.parseUser("not json"))
+        assertNull(AccountJson.parseUser(null))
+    }
+
+    @Test
+    fun `parseSession returns null for junk`() {
+        assertNull(AccountJson.parseSession("not json"))
+        assertNull(AccountJson.parseSession(""))
+        assertNull(AccountJson.parseSession(null))
+    }
+
+    @Test
+    fun `isUnauthorized is only true for 401`() {
+        assertTrue(AuthApiException(401, "unauthorized").isUnauthorized)
+        assertTrue(AuthApiException(401, "昵称或密码错误").isUnauthorized)
+        assertFalse(AuthApiException(409, "昵称已被占用").isUnauthorized)
+        assertFalse(AuthApiException(0, "timeout").isUnauthorized)
     }
 }

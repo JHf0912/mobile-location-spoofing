@@ -24,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.snake.mobilespoofing.ui.AppScreen
@@ -33,13 +32,14 @@ import com.snake.mobilespoofing.ui.AppTabShell
 import com.snake.mobilespoofing.ui.MainActions
 import com.snake.mobilespoofing.ui.MainScreen
 import com.snake.mobilespoofing.ui.MainViewModel
+import com.snake.mobilespoofing.ui.admin.AdminScreen
 import com.snake.mobilespoofing.ui.ai.AiAssistantScreen
-import com.snake.mobilespoofing.ui.account.ChangePasswordScreen
 import com.snake.mobilespoofing.ui.account.LoginScreen
-import com.snake.mobilespoofing.ui.account.ProfileEditScreen
 import com.snake.mobilespoofing.ui.account.RegisterScreen
 import com.snake.mobilespoofing.ui.history.HistoryScreen
 import com.snake.mobilespoofing.ui.scenario.ScenarioFlow
+import com.snake.mobilespoofing.ui.social.ChatRoomScreen
+import com.snake.mobilespoofing.ui.social.FriendsScreen
 import com.snake.mobilespoofing.ui.theme.MockLocationTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -67,22 +67,18 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Top-level navigation for the single-activity app: a bottom-tab shell (AI / 模拟定位 / 我的)
+ * Top-level navigation for the single-activity app: a bottom-tab shell (AI 助手 / 模拟定位 / 聊天 / 我的)
  * plus full-screen secondary pages ([AppScreen]) shown above it.
  *
- * There is no Navigation Compose dependency: [tab] and [screen] are two saveable enums and
- * [BackHandler] returns any secondary page to HOME (the tab that opened it). The bottom-tab shell
- * lives in AppTabShell; tab state is preserved by its SaveableStateHolder.
+ * There is no Navigation Compose dependency: [MainUiState.currentTab] and
+ * [MainUiState.currentScreen] drive the UI and [BackHandler] returns any secondary page to HOME
+ * (the tab that opened it). Keeping the tab in state lets AI actions (OpenTab) switch it too.
  */
 @Composable
 private fun AppRoot(viewModel: MainViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(AppTab.AI) }
-    var screen by rememberSaveable { mutableStateOf(AppScreen.HOME) }
-    var loginPrefill by rememberSaveable { mutableStateOf("") }
-    var loginNotice by rememberSaveable { mutableStateOf<String?>(null) }
+    val screen = uiState.currentScreen
     val context = LocalContext.current
-    val registerSuccessMessage = stringResource(R.string.account_register_success)
 
     // Used by the AI assistant's permission row. The main screen keeps its own launcher because
     // it is composed only on HOME.
@@ -92,38 +88,23 @@ private fun AppRoot(viewModel: MainViewModel) {
         viewModel.refreshCapabilities()
     }
 
-    BackHandler(enabled = screen != AppScreen.HOME) { screen = AppScreen.HOME }
+    BackHandler(enabled = screen != AppScreen.HOME) {
+        if (screen == AppScreen.ADMIN) viewModel.adminExit() else viewModel.navigateTo(AppScreen.HOME)
+    }
 
     when (screen) {
         AppScreen.HOME -> AppTabShell(
-            tab = tab,
-            onTabSelected = { tab = it },
+            tab = uiState.currentTab,
             viewModel = viewModel,
             uiState = uiState,
-            onOpenScenarios = { screen = AppScreen.SCENARIOS },
-            onOpenHistory = { screen = AppScreen.HISTORY },
-            onOpenScenarioAssistant = { screen = AppScreen.AI },
-            onOpenLogin = {
-                loginNotice = null
-                screen = AppScreen.LOGIN
-            },
-            onOpenRegister = { screen = AppScreen.REGISTER },
-            onOpenProfileEdit = {
-                viewModel.clearAccountNotice()
-                screen = AppScreen.PROFILE_EDIT
-            },
-            onOpenChangePassword = {
-                viewModel.clearAccountNotice()
-                screen = AppScreen.CHANGE_PASSWORD
-            },
         )
 
         AppScreen.SCENARIOS -> ScenarioFlow(
             state = uiState,
-            onBack = { screen = AppScreen.HOME },
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
             onApplyScenario = { entity ->
                 viewModel.applyScenario(entity)
-                screen = AppScreen.HOME
+                viewModel.navigateTo(AppScreen.HOME)
             },
             onEditScenario = viewModel::applyScenario,
             onDeleteScenario = viewModel::deleteScenario,
@@ -136,7 +117,7 @@ private fun AppRoot(viewModel: MainViewModel) {
 
         AppScreen.HISTORY -> HistoryScreen(
             state = uiState,
-            onBack = { screen = AppScreen.HOME },
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
             onDelete = viewModel::deleteRunRecord,
             onClearAll = viewModel::clearRunRecords,
             onMessageShown = viewModel::clearMessage,
@@ -144,11 +125,11 @@ private fun AppRoot(viewModel: MainViewModel) {
 
         AppScreen.AI -> AiAssistantScreen(
             uiState = uiState,
-            onBack = { screen = AppScreen.HOME },
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
             onApplyDraft = { draft ->
                 viewModel.applyDraft(draft)
-                screen = AppScreen.HOME
-                tab = AppTab.LOCATION
+                viewModel.navigateTo(AppScreen.HOME)
+                viewModel.onTabSelected(AppTab.LOCATION)
             },
             onSaveDraft = viewModel::saveDraft,
             onRequestPermissions = { permissionLauncher.launch(requiredPermissions()) },
@@ -159,51 +140,56 @@ private fun AppRoot(viewModel: MainViewModel) {
 
         AppScreen.LOGIN -> LoginScreen(
             state = uiState.account,
-            initialUsername = loginPrefill,
-            notice = loginNotice,
-            onBack = {
-                loginNotice = null
-                screen = AppScreen.HOME
-            },
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
             onLogin = viewModel::login,
-            onGoRegister = { screen = AppScreen.REGISTER },
-            onLoggedIn = {
-                loginPrefill = ""
-                loginNotice = null
-                screen = AppScreen.HOME
-            },
+            onGoRegister = { viewModel.navigateTo(AppScreen.REGISTER) },
+            onLoggedIn = { viewModel.navigateTo(AppScreen.HOME) },
             onClearError = viewModel::clearAccountError,
         )
 
         AppScreen.REGISTER -> RegisterScreen(
             state = uiState.account,
-            onBack = { screen = AppScreen.HOME },
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
             onRegister = viewModel::register,
-            onRegistered = { username ->
-                loginPrefill = username
-                loginNotice = registerSuccessMessage
-                viewModel.clearRegisterSuccess()
-                viewModel.clearAccountError()
-                screen = AppScreen.LOGIN
+            onRegistered = { viewModel.navigateTo(AppScreen.HOME) },
+            onGoLogin = { viewModel.navigateTo(AppScreen.LOGIN) },
+            onClearError = viewModel::clearAccountError,
+        )
+
+        AppScreen.CHAT_ROOM -> ChatRoomScreen(
+            uiState = uiState,
+            onInputChange = viewModel::onSocialInputChange,
+            onSend = viewModel::sendSocialMessage,
+            onPoll = viewModel::pollSocialMessages,
+            onRetry = viewModel::retrySocialMessages,
+            onBack = {
+                viewModel.closeSocialConversation()
+                viewModel.navigateTo(AppScreen.HOME)
             },
-            onGoLogin = { screen = AppScreen.LOGIN },
-            onClearError = viewModel::clearAccountError,
+            onAddMember = viewModel::addSocialMember,
+            onClearActionMessage = viewModel::clearSocialActionMessage,
         )
 
-        AppScreen.PROFILE_EDIT -> ProfileEditScreen(
-            state = uiState.account,
-            onBack = { screen = AppScreen.HOME },
-            onSave = viewModel::updateProfile,
-            onClearError = viewModel::clearAccountError,
-            onClearNotice = viewModel::clearAccountNotice,
+        AppScreen.FRIENDS -> FriendsScreen(
+            uiState = uiState,
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
+            onReload = viewModel::loadSocialFriends,
+            onQueryChange = viewModel::onSocialUserQueryChange,
+            onSearch = viewModel::searchSocialUsers,
+            onSendFriendRequest = viewModel::sendSocialFriendRequest,
+            onAcceptRequest = viewModel::acceptSocialFriendRequest,
+            onOpenFriend = viewModel::createSocialDm,
+            onCreateGroup = viewModel::createSocialGroup,
+            onClearActionMessage = viewModel::clearSocialActionMessage,
         )
 
-        AppScreen.CHANGE_PASSWORD -> ChangePasswordScreen(
-            state = uiState.account,
-            onBack = { screen = AppScreen.HOME },
-            onChangePassword = viewModel::changePassword,
-            onClearError = viewModel::clearAccountError,
-            onClearNotice = viewModel::clearAccountNotice,
+        AppScreen.ADMIN -> AdminScreen(
+            uiState = uiState,
+            onKeyChange = viewModel::adminKeyChange,
+            onLogin = viewModel::adminLogin,
+            onRefresh = viewModel::adminRefresh,
+            onSetBlocked = viewModel::adminSetBlocked,
+            onExit = viewModel::adminExit,
         )
     }
 }

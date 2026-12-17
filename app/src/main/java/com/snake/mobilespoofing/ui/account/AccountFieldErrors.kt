@@ -9,15 +9,11 @@ import com.snake.mobilespoofing.account.AccountFieldError
 @Composable
 internal fun accountFieldErrorText(error: AccountFieldError): String = stringResource(
     when (error) {
-        AccountFieldError.USERNAME_EMPTY -> R.string.account_error_username_empty
-        AccountFieldError.USERNAME_LENGTH -> R.string.account_error_username_length
-        AccountFieldError.USERNAME_FORMAT -> R.string.account_error_username_format
+        AccountFieldError.NICKNAME_EMPTY -> R.string.account_error_nickname_empty
+        AccountFieldError.NICKNAME_LENGTH -> R.string.account_error_nickname_length
         AccountFieldError.PASSWORD_EMPTY -> R.string.account_error_password_empty
         AccountFieldError.PASSWORD_LENGTH -> R.string.account_error_password_length
         AccountFieldError.CONFIRM_MISMATCH -> R.string.account_error_confirm_mismatch
-        AccountFieldError.OLD_PASSWORD_EMPTY -> R.string.account_error_old_password_empty
-        AccountFieldError.NEW_PASSWORD_EMPTY -> R.string.account_error_new_password_empty
-        AccountFieldError.NEW_PASSWORD_LENGTH -> R.string.account_error_new_password_length
     },
 )
 

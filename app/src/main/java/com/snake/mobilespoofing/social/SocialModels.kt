@@ -1,0 +1,61 @@
+package com.snake.mobilespoofing.social
+
+/**
+ * One row of `GET /api/conversations` (HANDOVER.md §7).
+ *
+ * JSON is snake_case and maps to these camelCase fields. For a dm, [name] is the peer's nickname
+ * (the server fills it; "私聊" is its last-resort fallback). [lastContent] / [lastAt] are null
+ * until the conversation has a message. [lastReadId] is the caller's read cursor.
+ */
+data class ConversationDto(
+    val id: Long,
+    val type: String,
+    val name: String,
+    val lastContent: String? = null,
+    val lastAt: Long? = null,
+    val unread: Int = 0,
+    val lastReadId: Long = 0,
+)
+
+/** One row of `GET /api/conversations/{id}/messages`. [kind] is text / image / system. */
+data class MessageDto(
+    val id: Long,
+    val senderId: Long,
+    val senderNickname: String,
+    val kind: String = "text",
+    val content: String,
+    val createdAt: Long,
+)
+
+/** One row of `GET /api/friends`. */
+data class FriendDto(
+    val id: Long,
+    val nickname: String,
+)
+
+/** One row of `GET /api/friends/requests` (pending requests addressed to me). */
+data class FriendRequestDto(
+    val id: Long,
+    val fromId: Long,
+    val fromNickname: String,
+    val createdAt: Long,
+)
+
+/** One row of `GET /api/users/search`. */
+data class UserDto(
+    val id: Long,
+    val nickname: String,
+)
+
+/**
+ * A failed social API call.
+ *
+ * [status] is the HTTP status the server answered with (401 invalid token, 403 not a member,
+ * 404 user not found, 409 already friends, ...). [message] is the server's `{"error":"..."}`
+ * text when it sent one. Status 0 ([com.snake.mobilespoofing.net.HttpJson.STATUS_NETWORK_ERROR])
+ * means no HTTP response was received at all.
+ */
+class SocialApiException(val status: Int, override val message: String) : Exception(message)
+
+/** True when the server rejected the token (HTTP 401). */
+val SocialApiException.isUnauthorized: Boolean get() = status == 401

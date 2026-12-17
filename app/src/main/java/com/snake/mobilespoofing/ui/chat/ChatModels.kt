@@ -1,5 +1,6 @@
 package com.snake.mobilespoofing.ui.chat
 
+import com.snake.mobilespoofing.ai.action.AppAiAction
 import com.snake.mobilespoofing.core.data.ChatConversationEntity
 import com.snake.mobilespoofing.core.data.ChatMessageEntity
 
@@ -32,6 +33,8 @@ data class ChatUiState(
     val error: String? = null,
     /** The user text whose reply failed, so retry does not insert a duplicate user message. */
     val retryText: String? = null,
+    /** Actions parsed from the last AI reply that need the user's 确认 before they run. */
+    val pendingActions: List<AppAiAction> = emptyList(),
 ) {
     val canSend: Boolean get() = input.isNotBlank() && !sending
 }

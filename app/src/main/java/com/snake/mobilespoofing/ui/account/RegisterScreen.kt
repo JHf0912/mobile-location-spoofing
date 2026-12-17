@@ -42,31 +42,33 @@ import com.snake.mobilespoofing.ui.theme.AppSpacing
 import com.snake.mobilespoofing.ui.theme.appColors
 
 /**
- * 注册: username (trim, 3–20, [A-Za-z0-9_]) + nickname (optional) + password (6–64) + 确认密码.
+ * 注册: 昵称 (1–30 字) + password (至少 6 位) + 确认密码.
  *
  * The form is validated locally first ([AccountValidation.registrationError]); only a valid form
- * calls [onRegister]. Success is NOT an auto-login: the ViewModel sets
- * `account.registerSuccessUsername` and [onRegistered] takes the user back to Login prefilled.
+ * calls [onRegister]. The live server signs the new user in immediately (the register response
+ * carries a token), so the ViewModel sets `account.user` and [onRegistered] leaves the screen.
  */
 @Composable
 fun RegisterScreen(
     state: AccountUiState,
     onBack: () -> Unit,
-    onRegister: (String, String, String) -> Unit,
-    onRegistered: (String) -> Unit,
+    onRegister: (nickname: String, pass: String) -> Unit,
+    onRegistered: () -> Unit,
     onGoLogin: () -> Unit,
     onClearError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.appColors
-    var username by rememberSaveable { mutableStateOf("") }
     var nickname by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var confirmPassword by rememberSaveable { mutableStateOf("") }
     var fieldError by remember { mutableStateOf<AccountFieldError?>(null) }
 
-    LaunchedEffect(state.registerSuccessUsername) {
-        state.registerSuccessUsername?.let { onRegistered(it) }
+    LaunchedEffect(state.user?.id) {
+        if (state.user != null) {
+            onClearError()
+            onRegistered()
+        }
     }
 
     Scaffold(
@@ -83,25 +85,16 @@ fun RegisterScreen(
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
         ) {
             OutlinedTextField(
-                value = username,
+                value = nickname,
                 onValueChange = {
-                    username = it
+                    nickname = it
                     fieldError = null
                     onClearError()
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(stringResource(R.string.account_register_username)) },
-                supportingText = { Text(stringResource(R.string.account_username_hint)) },
-                shape = RoundedCornerShape(AppRadius.control),
-            )
-
-            OutlinedTextField(
-                value = nickname,
-                onValueChange = { nickname = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(stringResource(R.string.account_register_nickname)) },
+                label = { Text(stringResource(R.string.account_nickname_label)) },
+                supportingText = { Text(stringResource(R.string.account_nickname_hint)) },
                 shape = RoundedCornerShape(AppRadius.control),
             )
 
@@ -143,10 +136,10 @@ fun RegisterScreen(
 
             Button(
                 onClick = {
-                    val error = AccountValidation.registrationError(username, password, confirmPassword)
+                    val error = AccountValidation.registrationError(nickname, password, confirmPassword)
                     fieldError = error
                     if (error == null) {
-                        onRegister(username.trim(), password, nickname.trim())
+                        onRegister(nickname.trim(), password)
                     }
                 },
                 enabled = !state.loading,
