@@ -24,13 +24,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.snake.mobilespoofing.ui.AppScreen
+import com.snake.mobilespoofing.ui.AppTab
+import com.snake.mobilespoofing.ui.AppTabShell
 import com.snake.mobilespoofing.ui.MainActions
 import com.snake.mobilespoofing.ui.MainScreen
 import com.snake.mobilespoofing.ui.MainViewModel
 import com.snake.mobilespoofing.ui.ai.AiAssistantScreen
+import com.snake.mobilespoofing.ui.account.ChangePasswordScreen
+import com.snake.mobilespoofing.ui.account.LoginScreen
+import com.snake.mobilespoofing.ui.account.ProfileEditScreen
+import com.snake.mobilespoofing.ui.account.RegisterScreen
 import com.snake.mobilespoofing.ui.history.HistoryScreen
 import com.snake.mobilespoofing.ui.scenario.ScenarioFlow
 import com.snake.mobilespoofing.ui.theme.MockLocationTheme
@@ -60,17 +67,22 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Top-level navigation for the single-activity app.
+ * Top-level navigation for the single-activity app: a bottom-tab shell (AI / 模拟定位 / 我的)
+ * plus full-screen secondary pages ([AppScreen]) shown above it.
  *
- * There is no Navigation Compose dependency: [screen] is one saveable enum and [BackHandler]
- * returns every secondary page to HOME. The scenario list → editor sub-flow is local state inside
- * [ScenarioFlow]; the AI screen is its own composable.
+ * There is no Navigation Compose dependency: [tab] and [screen] are two saveable enums and
+ * [BackHandler] returns any secondary page to HOME (the tab that opened it). The bottom-tab shell
+ * lives in AppTabShell; tab state is preserved by its SaveableStateHolder.
  */
 @Composable
 private fun AppRoot(viewModel: MainViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(AppTab.AI) }
     var screen by rememberSaveable { mutableStateOf(AppScreen.HOME) }
+    var loginPrefill by rememberSaveable { mutableStateOf("") }
+    var loginNotice by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val registerSuccessMessage = stringResource(R.string.account_register_success)
 
     // Used by the AI assistant's permission row. The main screen keeps its own launcher because
     // it is composed only on HOME.
@@ -83,11 +95,27 @@ private fun AppRoot(viewModel: MainViewModel) {
     BackHandler(enabled = screen != AppScreen.HOME) { screen = AppScreen.HOME }
 
     when (screen) {
-        AppScreen.HOME -> MainRoute(
+        AppScreen.HOME -> AppTabShell(
+            tab = tab,
+            onTabSelected = { tab = it },
             viewModel = viewModel,
+            uiState = uiState,
             onOpenScenarios = { screen = AppScreen.SCENARIOS },
             onOpenHistory = { screen = AppScreen.HISTORY },
-            onOpenAi = { screen = AppScreen.AI },
+            onOpenScenarioAssistant = { screen = AppScreen.AI },
+            onOpenLogin = {
+                loginNotice = null
+                screen = AppScreen.LOGIN
+            },
+            onOpenRegister = { screen = AppScreen.REGISTER },
+            onOpenProfileEdit = {
+                viewModel.clearAccountNotice()
+                screen = AppScreen.PROFILE_EDIT
+            },
+            onOpenChangePassword = {
+                viewModel.clearAccountNotice()
+                screen = AppScreen.CHANGE_PASSWORD
+            },
         )
 
         AppScreen.SCENARIOS -> ScenarioFlow(
@@ -120,6 +148,7 @@ private fun AppRoot(viewModel: MainViewModel) {
             onApplyDraft = { draft ->
                 viewModel.applyDraft(draft)
                 screen = AppScreen.HOME
+                tab = AppTab.LOCATION
             },
             onSaveDraft = viewModel::saveDraft,
             onRequestPermissions = { permissionLauncher.launch(requiredPermissions()) },
@@ -127,15 +156,63 @@ private fun AppRoot(viewModel: MainViewModel) {
             onOpenBatterySettings = { openBatteryOptimizationSettings(context) },
             onOpenNotificationSettings = { openNotificationSettings(context) },
         )
+
+        AppScreen.LOGIN -> LoginScreen(
+            state = uiState.account,
+            initialUsername = loginPrefill,
+            notice = loginNotice,
+            onBack = {
+                loginNotice = null
+                screen = AppScreen.HOME
+            },
+            onLogin = viewModel::login,
+            onGoRegister = { screen = AppScreen.REGISTER },
+            onLoggedIn = {
+                loginPrefill = ""
+                loginNotice = null
+                screen = AppScreen.HOME
+            },
+            onClearError = viewModel::clearAccountError,
+        )
+
+        AppScreen.REGISTER -> RegisterScreen(
+            state = uiState.account,
+            onBack = { screen = AppScreen.HOME },
+            onRegister = viewModel::register,
+            onRegistered = { username ->
+                loginPrefill = username
+                loginNotice = registerSuccessMessage
+                viewModel.clearRegisterSuccess()
+                viewModel.clearAccountError()
+                screen = AppScreen.LOGIN
+            },
+            onGoLogin = { screen = AppScreen.LOGIN },
+            onClearError = viewModel::clearAccountError,
+        )
+
+        AppScreen.PROFILE_EDIT -> ProfileEditScreen(
+            state = uiState.account,
+            onBack = { screen = AppScreen.HOME },
+            onSave = viewModel::updateProfile,
+            onClearError = viewModel::clearAccountError,
+            onClearNotice = viewModel::clearAccountNotice,
+        )
+
+        AppScreen.CHANGE_PASSWORD -> ChangePasswordScreen(
+            state = uiState.account,
+            onBack = { screen = AppScreen.HOME },
+            onChangePassword = viewModel::changePassword,
+            onClearError = viewModel::clearAccountError,
+            onClearNotice = viewModel::clearAccountNotice,
+        )
     }
 }
 
 @Composable
-private fun MainRoute(
+internal fun MainRoute(
     viewModel: MainViewModel,
     onOpenScenarios: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
-    onOpenAi: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -199,7 +276,6 @@ private fun MainRoute(
             onOpenNotificationSettings = { openNotificationSettings(context) },
             onOpenScenarios = onOpenScenarios,
             onOpenHistory = onOpenHistory,
-            onOpenAi = onOpenAi,
         ),
         snackbarHostState = snackbarHostState,
     )

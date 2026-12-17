@@ -93,6 +93,9 @@ fun buildConfigString(value: String): String =
 val llmApiKey: String = llmSetting("LLM_API_KEY", "")
 val llmBaseUrl: String = llmSetting("LLM_BASE_URL", "https://api.deepseek.com")
 val llmModel: String = llmSetting("LLM_MODEL", "deepseek-chat")
+// Local auth server used by the 我的 account tab (register / login / profile). Same resolution
+// order as the LLM settings: .env -> gradle property -> local.properties -> environment.
+val apiBaseUrl: String = llmSetting("API_BASE_URL", "http://127.0.0.1:8000")
 
 // Signing material lives in a git-ignored file. Absent on a fresh clone and in CI without
 // secrets, in which case the release build simply stays unsigned instead of failing to configure.
@@ -126,6 +129,7 @@ android {
         buildConfigField("String", "LLM_API_KEY", buildConfigString(llmApiKey))
         buildConfigField("String", "LLM_BASE_URL", buildConfigString(llmBaseUrl))
         buildConfigField("String", "LLM_MODEL", buildConfigString(llmModel))
+        buildConfigField("String", "API_BASE_URL", buildConfigString(apiBaseUrl))
     }
 
     signingConfigs {

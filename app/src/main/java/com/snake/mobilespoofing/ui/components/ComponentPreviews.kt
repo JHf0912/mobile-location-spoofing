@@ -217,7 +217,6 @@ private fun AppTopBarPreview() {
             session = SessionState.Idle,
             onOpenScenarios = {},
             onOpenHistory = {},
-            onOpenAi = {},
         )
     }
 }

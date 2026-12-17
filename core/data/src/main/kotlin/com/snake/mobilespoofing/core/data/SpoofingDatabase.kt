@@ -12,8 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FavoriteLocationEntity::class,
         ScenarioEntity::class,
         RunRecordEntity::class,
+        ChatConversationEntity::class,
+        ChatMessageEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class SpoofingDatabase : RoomDatabase() {
@@ -22,6 +24,8 @@ abstract class SpoofingDatabase : RoomDatabase() {
     abstract fun scenarioDao(): ScenarioDao
 
     abstract fun runRecordDao(): RunRecordDao
+
+    abstract fun chatDao(): ChatDao
 
     companion object {
         /**
@@ -59,12 +63,44 @@ abstract class SpoofingDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds the chat tab's conversation/message tables. The column and constraint definitions
+         * mirror Room's expected schema for [ChatConversationEntity] and [ChatMessageEntity]
+         * exactly (see `3.json`); the pre-existing tables are untouched and their rows survive.
+         */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `chat_conversations` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "`updated_at` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `chat_messages` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`conversation_id` INTEGER NOT NULL, " +
+                        "`role` TEXT NOT NULL, " +
+                        "`content` TEXT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`conversation_id`) REFERENCES `chat_conversations`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_chat_messages_conversation_id` " +
+                        "ON `chat_messages` (`conversation_id`)",
+                )
+            }
+        }
+
         fun create(context: Context): SpoofingDatabase {
             return Room.databaseBuilder(
                 context,
                 SpoofingDatabase::class.java,
                 "spoofing.db",
-            ).addMigrations(MIGRATION_1_2).build()
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         }
     }
 }

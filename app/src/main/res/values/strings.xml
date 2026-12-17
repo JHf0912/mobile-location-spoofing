@@ -159,7 +159,6 @@
     <!-- Course UI: top-level navigation -->
     <string name="nav_scenarios">场景库</string>
     <string name="nav_history">历史记录</string>
-    <string name="nav_ai">AI 助手</string>
 
     <!-- Common actions -->
     <string name="action_back">返回</string>
@@ -279,4 +278,116 @@
     <string name="ai_end_loop">LOOP 循环</string>
     <string name="ai_end_ping_pong">PING_PONG 往返</string>
     <string name="ai_value_none">—</string>
+
+    <!-- Bottom tabs -->
+    <string name="tab_ai">AI 助手</string>
+    <string name="tab_location">模拟定位</string>
+    <string name="tab_me">我的</string>
+
+    <!-- AI chat tab -->
+    <string name="chat_title">AI 助手</string>
+    <string name="chat_new">新对话</string>
+    <string name="chat_history">历史对话</string>
+    <string name="chat_scenario_generator">场景生成</string>
+    <string name="chat_welcome_badge">AI</string>
+    <string name="chat_welcome_title">你好，我是 AI 助手</string>
+    <string name="chat_welcome_subtitle">可以问我关于模拟定位的问题，也可以让我帮你生成定位场景。</string>
+    <string name="chat_quick_prompts">试试这样问</string>
+    <string name="chat_chip_route">帮我生成从 32.4698,119.9402 到 32.4705,119.9415 的步行路线</string>
+    <string name="chat_chip_not_working">模拟定位为什么没生效？</string>
+    <string name="chat_chip_setup">怎么设置模拟位置应用？</string>
+    <string name="chat_chip_weather">今天天气怎么样？</string>
+    <string name="chat_input_placeholder">发消息…</string>
+    <string name="chat_send">发送</string>
+    <string name="chat_loading">正在思考…</string>
+    <string name="chat_retry">重试</string>
+    <string name="chat_error_generic">发送失败，请重试</string>
+    <string name="chat_no_llm_reply">当前未配置 LLM API Key，无法进行 AI 问答。可以点「场景生成」使用离线解析，或直接在对话里描述坐标，例如「单点 32.4698,119.9402，步行」。</string>
+    <string name="chat_scenario_failed">没能生成场景，请换个说法再试一次。</string>
+    <string name="chat_history_title">历史对话</string>
+    <string name="chat_history_empty">还没有历史对话</string>
+    <string name="chat_untitled">未命名对话</string>
+    <string name="chat_delete">删除对话</string>
+    <string name="chat_close">关闭</string>
+    <string name="chat_draft_invalid">场景草稿数据无法读取</string>
+
+    <!-- Account tab -->
+    <string name="account_title">我的</string>
+    <string name="account_not_logged_in">未登录</string>
+    <string name="account_login_register">登录 / 注册</string>
+    <string name="account_login">登录</string>
+    <string name="account_register">注册</string>
+    <string name="account_login_title">登录</string>
+    <string name="account_login_username">用户名</string>
+    <string name="account_login_password">密码</string>
+    <string name="account_login_button">登录</string>
+    <string name="account_login_no_account">没有账号？去注册</string>
+    <string name="account_register_title">注册</string>
+    <string name="account_register_username">用户名</string>
+    <string name="account_register_nickname">昵称（可选）</string>
+    <string name="account_register_password">密码</string>
+    <string name="account_register_confirm">确认密码</string>
+    <string name="account_register_button">注册</string>
+    <string name="account_register_has_account">已有账号？去登录</string>
+    <string name="account_register_success">注册成功，请登录</string>
+    <string name="account_username_hint">3–20 位字母、数字或下划线</string>
+    <string name="account_password_hint">6–64 位</string>
+    <string name="account_toggle_password_show">显示</string>
+    <string name="account_toggle_password_hide">隐藏</string>
+    <string name="account_error_username_empty">请输入用户名</string>
+    <string name="account_error_username_length">用户名需为 3–20 位</string>
+    <string name="account_error_username_format">用户名只能包含字母、数字和下划线</string>
+    <string name="account_error_password_empty">请输入密码</string>
+    <string name="account_error_password_length">密码需为 6–64 位</string>
+    <string name="account_error_confirm_mismatch">两次输入的密码不一致</string>
+    <string name="account_error_old_password_empty">请输入当前密码</string>
+    <string name="account_error_new_password_empty">请输入新密码</string>
+    <string name="account_error_new_password_length">新密码需为 6–64 位</string>
+    <string name="account_error_nickname_empty">昵称不能为空</string>
+    <string name="account_error_network">无法连接服务器：%1$s</string>
+    <string name="account_error_generic">操作失败，请重试</string>
+    <string name="account_error_username_taken">该用户名已被使用</string>
+    <string name="account_error_unauthorized">登录已过期，请重新登录</string>
+    <string name="account_checking_session">正在检查登录状态…</string>
+    <string name="account_data_section">我的数据</string>
+    <string name="account_stat_scenarios">场景数</string>
+    <string name="account_stat_records">运行记录</string>
+    <string name="account_server_status">服务器连接状态</string>
+    <string name="account_server_connected">已连接 · %1$s</string>
+    <string name="account_server_disconnected">未连接 · %1$s</string>
+    <string name="account_server_unknown_error">未知原因</string>
+    <string name="account_server_checking">正在检测…</string>
+    <string name="account_server_not_checked">尚未检测</string>
+    <string name="account_server_retry">重试</string>
+    <string name="account_server_recheck">重新检测</string>
+    <string name="account_server_address">服务器地址</string>
+    <string name="account_settings_title">设置</string>
+    <string name="account_row_profile">我的资料</string>
+    <string name="account_row_profile_sub">修改昵称、邮箱和简介</string>
+    <string name="account_row_security">账号安全</string>
+    <string name="account_row_security_sub">修改密码</string>
+    <string name="account_row_settings">设置</string>
+    <string name="account_row_settings_sub">服务器地址与连接检测</string>
+    <string name="account_row_about">关于</string>
+    <string name="account_row_about_sub">边界声明</string>
+    <string name="account_logout">退出登录</string>
+    <string name="account_logout_confirm_title">退出登录</string>
+    <string name="account_logout_confirm_message">确定退出当前账号？</string>
+    <string name="account_logout_confirm">退出</string>
+    <string name="account_cancel">取消</string>
+    <string name="account_about_title">关于</string>
+    <string name="account_about_body">本应用是面向开发者的模拟定位（mock location）测试工具，通过 Android 开发者选项中的「选择模拟位置信息应用」工作。请仅在你有权测试的设备和应用上使用。</string>
+    <string name="account_profile_title">我的资料</string>
+    <string name="account_profile_nickname">昵称</string>
+    <string name="account_profile_email">邮箱</string>
+    <string name="account_profile_bio">简介</string>
+    <string name="account_profile_save">保存</string>
+    <string name="account_profile_saved">资料已更新</string>
+    <string name="account_change_password_title">修改密码</string>
+    <string name="account_change_password_old">当前密码</string>
+    <string name="account_change_password_new">新密码</string>
+    <string name="account_change_password_confirm">确认新密码</string>
+    <string name="account_change_password_button">修改密码</string>
+    <string name="account_change_password_success">密码修改成功</string>
+    <string name="account_close">关闭</string>
 </resources>

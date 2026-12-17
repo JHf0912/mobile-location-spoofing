@@ -220,8 +220,9 @@ class SpoofingDatabaseTest {
 
     /**
      * Builds a real version-1 SQLite file by hand (the exact 1.json schema) and opens it through
-     * [SpoofingDatabase.create], which must run [SpoofingDatabase.MIGRATION_1_2]. Room validates
-     * the resulting schema itself, so this also proves the migration SQL matches the entities.
+     * [SpoofingDatabase.create], which must run [SpoofingDatabase.MIGRATION_1_2] and then
+     * [SpoofingDatabase.MIGRATION_2_3]. Room validates the resulting schema itself, so this also
+     * proves the migration SQL matches the entities.
      */
     @Test
     fun migration1To2KeepsFavoritesAndCreatesNewTables() = runBlocking {
@@ -270,6 +271,188 @@ class SpoofingDatabaseTest {
             )
             assertTrue(recordId > 0)
             assertEquals(1, migrated.runRecordDao().observeAll().first().size)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun chatDaoInsertsOrdersRenamesTouchesAndCascades() = runBlocking {
+        val dao = database.chatDao()
+        val firstId = dao.insertConversation(
+            ChatConversationEntity(title = "First chat", createdAt = 100L, updatedAt = 100L),
+        )
+        val secondId = dao.insertConversation(
+            ChatConversationEntity(title = "Second chat", createdAt = 200L, updatedAt = 200L),
+        )
+        assertTrue(firstId > 0)
+        assertTrue(secondId > 0)
+
+        // updated_at DESC decides the conversation order, id DESC breaks ties.
+        assertEquals(
+            listOf("Second chat", "First chat"),
+            dao.observeConversations().first().map { it.title },
+        )
+        assertEquals("First chat", dao.getConversation(firstId)?.title)
+        assertNull(dao.getConversation(999L))
+
+        // created_at ASC, then id ASC, decides the message order.
+        val userId = dao.insertMessage(
+            ChatMessageEntity(
+                conversationId = firstId,
+                role = "USER",
+                content = "hello",
+                createdAt = 10L,
+            ),
+        )
+        val assistantId = dao.insertMessage(
+            ChatMessageEntity(
+                conversationId = firstId,
+                role = "ASSISTANT",
+                content = "hi",
+                createdAt = 10L,
+            ),
+        )
+        val draftId = dao.insertMessage(
+            ChatMessageEntity(
+                conversationId = firstId,
+                role = "ASSISTANT",
+                content = "draft",
+                kind = "SCENARIO_DRAFT",
+                createdAt = 20L,
+            ),
+        )
+        assertTrue(listOf(userId, assistantId, draftId).all { it > 0 })
+
+        val messages = dao.observeMessages(firstId).first()
+        assertEquals(listOf("hello", "hi", "draft"), messages.map { it.content })
+        assertEquals(listOf("USER", "ASSISTANT", "ASSISTANT"), messages.map { it.role })
+        assertEquals(listOf("TEXT", "TEXT", "SCENARIO_DRAFT"), messages.map { it.kind })
+        assertTrue(dao.observeMessages(secondId).first().isEmpty())
+
+        dao.renameConversation(firstId, "Renamed", 300L)
+        assertEquals("Renamed", dao.getConversation(firstId)?.title)
+        assertEquals(300L, dao.getConversation(firstId)?.updatedAt)
+        assertEquals(
+            listOf("Renamed", "Second chat"),
+            dao.observeConversations().first().map { it.title },
+        )
+
+        dao.touchConversation(secondId, 400L)
+        assertEquals(400L, dao.getConversation(secondId)?.updatedAt)
+        assertEquals(
+            listOf("Second chat", "Renamed"),
+            dao.observeConversations().first().map { it.title },
+        )
+
+        // Deleting messages alone leaves the conversation in place.
+        dao.deleteMessages(firstId)
+        assertTrue(dao.observeMessages(firstId).first().isEmpty())
+        assertEquals("Renamed", dao.getConversation(firstId)?.title)
+
+        // The FK is ON DELETE CASCADE: deleting a conversation removes its messages.
+        dao.insertMessage(
+            ChatMessageEntity(
+                conversationId = firstId,
+                role = "USER",
+                content = "again",
+                createdAt = 30L,
+            ),
+        )
+        dao.deleteConversation(firstId)
+        assertNull(dao.getConversation(firstId))
+        assertTrue(dao.observeMessages(firstId).first().isEmpty())
+        assertEquals(listOf("Second chat"), dao.observeConversations().first().map { it.title })
+
+        dao.deleteConversation(secondId)
+        assertTrue(dao.observeConversations().first().isEmpty())
+    }
+
+    /**
+     * Builds a real version-2 SQLite file by hand (the exact 2.json schema: the three v2 tables
+     * and its identity hash) and opens it through [SpoofingDatabase.create], which must run
+     * [SpoofingDatabase.MIGRATION_2_3]. Room validates the resulting schema itself, so this also
+     * proves the migration SQL matches the entities.
+     */
+    @Test
+    fun migration2To3KeepsExistingRowsAndCreatesChatTables() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(DATABASE_NAME)
+
+        val v2 = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            v2.execSQL(
+                "CREATE TABLE IF NOT EXISTS `favorite_locations` (`id` INTEGER PRIMARY KEY " +
+                    "AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `latitude` REAL NOT NULL, " +
+                    "`longitude` REAL NOT NULL, `coordType` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+            )
+            v2.execSQL(
+                "CREATE TABLE IF NOT EXISTS `scenarios` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, `mode` TEXT NOT NULL, `waypoints_json` TEXT NOT NULL, " +
+                    "`speed_name` TEXT, `end_behavior` TEXT, `source` TEXT NOT NULL, `note` TEXT NOT NULL, " +
+                    "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL)",
+            )
+            v2.execSQL(
+                "CREATE TABLE IF NOT EXISTS `run_records` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`scenario_name` TEXT NOT NULL, `mode` TEXT NOT NULL, `started_at` INTEGER NOT NULL, " +
+                    "`ended_at` INTEGER NOT NULL, `duration_ms` INTEGER NOT NULL, `outcome` TEXT NOT NULL, " +
+                    "`note` TEXT NOT NULL)",
+            )
+            v2.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+            v2.execSQL(
+                "INSERT OR REPLACE INTO room_master_table (id,identity_hash) " +
+                    "VALUES(42, 'f80f09ba505455b07d8b87be4ae7ff00')",
+            )
+            v2.execSQL(
+                "INSERT INTO favorite_locations (name, latitude, longitude, coordType, createdAt) " +
+                    "VALUES ('survivor', 39.9042, 116.4074, 'WGS84', 1)",
+            )
+            v2.execSQL(
+                "INSERT INTO scenarios (name, mode, waypoints_json, source, note, created_at, updated_at) " +
+                    "VALUES ('survivor scenario', 'STATIC', '[[32.4698,119.9402]]', 'MANUAL', '', 1, 1)",
+            )
+            v2.execSQL(
+                "INSERT INTO run_records (scenario_name, mode, started_at, ended_at, duration_ms, outcome, note) " +
+                    "VALUES ('survivor scenario', 'STATIC', 1, 2, 3, 'STOPPED', '')",
+            )
+            v2.version = 2
+        } finally {
+            v2.close()
+        }
+
+        val migrated = SpoofingDatabase.create(context)
+        try {
+            assertEquals(listOf("survivor"), migrated.favoriteDao().observeAll().first().map { it.name })
+            assertEquals(
+                listOf("survivor scenario"),
+                migrated.scenarioDao().observeAll().first().map { it.name },
+            )
+            assertEquals(1, migrated.runRecordDao().observeAll().first().size)
+
+            val chatDao = migrated.chatDao()
+            val conversationId = chatDao.insertConversation(
+                ChatConversationEntity(title = "after migration", createdAt = 1L, updatedAt = 1L),
+            )
+            assertTrue(conversationId > 0)
+            val messageId = chatDao.insertMessage(
+                ChatMessageEntity(
+                    conversationId = conversationId,
+                    role = "USER",
+                    content = "hi",
+                    createdAt = 1L,
+                ),
+            )
+            assertTrue(messageId > 0)
+            assertEquals(
+                "hi",
+                chatDao.observeMessages(conversationId).first().single().content,
+            )
+
+            // The FK and index created by the migration are live: deleting cascades.
+            chatDao.deleteConversation(conversationId)
+            assertTrue(chatDao.observeMessages(conversationId).first().isEmpty())
+            assertTrue(chatDao.observeConversations().first().isEmpty())
         } finally {
             migrated.close()
             context.deleteDatabase(DATABASE_NAME)

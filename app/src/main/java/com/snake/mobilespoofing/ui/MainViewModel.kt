@@ -11,7 +11,15 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.snake.mobilespoofing.R
+import com.snake.mobilespoofing.account.AuthException
+import com.snake.mobilespoofing.account.AuthNetworkException
+import com.snake.mobilespoofing.account.AuthRepository
+import com.snake.mobilespoofing.ai.AiAssistantController
+import com.snake.mobilespoofing.ai.LlmConfig
 import com.snake.mobilespoofing.ai.ScenarioDraft
+import com.snake.mobilespoofing.core.data.ChatConversationEntity
+import com.snake.mobilespoofing.core.data.ChatMessageEntity
+import com.snake.mobilespoofing.core.data.ChatRepository
 import com.snake.mobilespoofing.core.data.FavoriteRepository
 import com.snake.mobilespoofing.core.data.RunRecordEntity
 import com.snake.mobilespoofing.core.data.RunRecordRepository
@@ -36,6 +44,12 @@ import com.snake.mobilespoofing.domain.StopMockUseCase
 import com.snake.mobilespoofing.ui.input.CoordinateParseError
 import com.snake.mobilespoofing.ui.input.CoordinateParseResult
 import com.snake.mobilespoofing.ui.input.parseCoordinateInput
+import com.snake.mobilespoofing.ui.chat.ChatDraftCodec
+import com.snake.mobilespoofing.ui.chat.ChatIntent
+import com.snake.mobilespoofing.ui.chat.ChatIntentRouter
+import com.snake.mobilespoofing.ui.chat.ChatMessageKind
+import com.snake.mobilespoofing.ui.chat.ChatPrompts
+import com.snake.mobilespoofing.ui.chat.ChatRole
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_NAME_MAX_LENGTH
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_AI
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_MANUAL
@@ -50,9 +64,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -67,6 +83,8 @@ class MainViewModel @Inject constructor(
     private val sessionConfigStore: SessionConfigStore,
     private val scenarioRepository: ScenarioRepository,
     private val runRecordRepository: RunRecordRepository,
+    private val chatRepository: ChatRepository,
+    private val authRepository: AuthRepository,
     private val savedStateHandle: SavedStateHandle,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
@@ -93,7 +111,10 @@ class MainViewModel @Inject constructor(
         observeFavorites()
         observeScenarios()
         observeRunRecords()
+        observeChatConversations()
         refreshCapabilities()
+        restoreSession()
+        refreshServerHealth()
     }
 
     /**
@@ -521,6 +542,475 @@ class MainViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    // ---- AI chat tab ------------------------------------------------------------------------
+
+    private var chatMessagesJob: Job? = null
+
+    /** Created once per ViewModel from BuildConfig; null is the supported "no LLM key" mode. */
+    private val chatLlmClient = LlmConfig.fromBuildConfig().createClient()
+
+    private fun observeChatConversations() {
+        viewModelScope.launch {
+            try {
+                chatRepository.observeConversations().collect { conversations ->
+                    _uiState.update { it.copy(chat = it.chat.copy(conversations = conversations)) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(chat = it.chat.copy(error = chatErrorMessage(e))) }
+            }
+        }
+    }
+
+    fun onChatInputChange(text: String) {
+        _uiState.update { it.copy(chat = it.chat.copy(input = text.take(ChatPrompts.MAX_INPUT_LENGTH))) }
+    }
+
+    /**
+     * Sends one chat message: ensures a conversation exists (title = first <=20 chars), inserts the
+     * USER row, then answers via the scenario generator (SCENARIO_REQUEST) or the general chat
+     * prompt. The answer is inserted as an ASSISTANT row; a failure sets `chat.error` (the user
+     * message stays) so the UI can offer [retryChat].
+     */
+    fun sendChat(text: String) {
+        val value = text.trim().take(ChatPrompts.MAX_INPUT_LENGTH)
+        val chat = _uiState.value.chat
+        if (value.isEmpty() || chat.sending) return
+        _uiState.update {
+            it.copy(chat = it.chat.copy(input = "", sending = true, error = null, retryText = null))
+        }
+        viewModelScope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                var conversationId = _uiState.value.chat.activeConversationId
+                if (conversationId == null) {
+                    conversationId = chatRepository.insertConversation(
+                        ChatConversationEntity(
+                            title = ChatPrompts.conversationTitle(value),
+                            createdAt = now,
+                            updatedAt = now,
+                        ),
+                    )
+                    activateChatConversation(conversationId)
+                }
+                chatRepository.insertMessage(
+                    ChatMessageEntity(
+                        conversationId = conversationId,
+                        role = ChatRole.USER,
+                        content = value,
+                        kind = ChatMessageKind.TEXT,
+                        createdAt = now,
+                    ),
+                )
+                chatRepository.touchConversation(conversationId, now)
+                replyToChat(conversationId, value)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(chat = it.chat.copy(sending = false, error = chatErrorMessage(e), retryText = value))
+                }
+            }
+        }
+    }
+
+    /** Re-runs the failed reply without inserting the user message a second time. */
+    fun retryChat() {
+        val chat = _uiState.value.chat
+        val text = chat.retryText ?: return
+        val conversationId = chat.activeConversationId ?: return
+        if (chat.sending) return
+        _uiState.update { it.copy(chat = it.chat.copy(sending = true, error = null)) }
+        viewModelScope.launch {
+            try {
+                replyToChat(conversationId, text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(chat = it.chat.copy(sending = false, error = chatErrorMessage(e), retryText = text))
+                }
+            }
+        }
+    }
+
+    fun newChatConversation() {
+        if (_uiState.value.chat.sending) return
+        activateChatConversation(null)
+        _uiState.update { it.copy(chat = it.chat.copy(input = "")) }
+    }
+
+    fun selectChatConversation(conversationId: Long) {
+        if (_uiState.value.chat.sending) return
+        activateChatConversation(conversationId)
+    }
+
+    fun deleteChatConversation(conversationId: Long) {
+        viewModelScope.launch {
+            try {
+                chatRepository.deleteMessages(conversationId)
+                chatRepository.deleteConversation(conversationId)
+                if (_uiState.value.chat.activeConversationId == conversationId) {
+                    activateChatConversation(null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(chat = it.chat.copy(error = chatErrorMessage(e))) }
+            }
+        }
+    }
+
+    private fun activateChatConversation(conversationId: Long?) {
+        chatMessagesJob?.cancel()
+        chatMessagesJob = null
+        _uiState.update {
+            it.copy(
+                chat = it.chat.copy(
+                    activeConversationId = conversationId,
+                    messages = emptyList(),
+                    error = null,
+                    retryText = null,
+                ),
+            )
+        }
+        if (conversationId == null) return
+        chatMessagesJob = viewModelScope.launch {
+            try {
+                chatRepository.observeMessages(conversationId).collect { messages ->
+                    _uiState.update { state ->
+                        if (state.chat.activeConversationId == conversationId) {
+                            state.copy(chat = state.chat.copy(messages = messages))
+                        } else {
+                            state
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(chat = it.chat.copy(error = chatErrorMessage(e))) }
+            }
+        }
+    }
+
+    private suspend fun replyToChat(conversationId: Long, text: String) {
+        try {
+            if (ChatIntentRouter.classify(text) == ChatIntent.SCENARIO_REQUEST) {
+                val outcome = AiAssistantController(chatLlmClient).generate(text)
+                val now = System.currentTimeMillis()
+                val draft = outcome.draft
+                if (draft != null) {
+                    chatRepository.insertMessage(
+                        ChatMessageEntity(
+                            conversationId = conversationId,
+                            role = ChatRole.ASSISTANT,
+                            content = ChatDraftCodec.encode(draft),
+                            kind = ChatMessageKind.SCENARIO_DRAFT,
+                            createdAt = now,
+                        ),
+                    )
+                    outcome.warning?.takeIf { it.isNotBlank() }?.let { warning ->
+                        chatRepository.insertMessage(
+                            ChatMessageEntity(
+                                conversationId = conversationId,
+                                role = ChatRole.ASSISTANT,
+                                content = warning,
+                                kind = ChatMessageKind.TEXT,
+                                createdAt = now + 1,
+                            ),
+                        )
+                    }
+                } else {
+                    chatRepository.insertMessage(
+                        ChatMessageEntity(
+                            conversationId = conversationId,
+                            role = ChatRole.ASSISTANT,
+                            content = outcome.error?.takeIf { it.isNotBlank() }
+                                ?: appContext.getString(R.string.chat_scenario_failed),
+                            kind = ChatMessageKind.TEXT,
+                            createdAt = now,
+                        ),
+                    )
+                }
+                chatRepository.touchConversation(conversationId, now)
+                _uiState.update {
+                    it.copy(chat = it.chat.copy(sending = false, error = null, retryText = null))
+                }
+                return
+            }
+
+            val client = chatLlmClient
+            val reply = if (client == null) {
+                appContext.getString(R.string.chat_no_llm_reply)
+            } else {
+                val history = chatRepository.observeMessages(conversationId).first()
+                ChatPrompts.normalizeReply(
+                    client.complete(
+                        systemPrompt = ChatPrompts.SYSTEM_PROMPT,
+                        userText = ChatPrompts.buildUserMessage(history),
+                    ),
+                )
+            }
+            val now = System.currentTimeMillis()
+            chatRepository.insertMessage(
+                ChatMessageEntity(
+                    conversationId = conversationId,
+                    role = ChatRole.ASSISTANT,
+                    content = reply,
+                    kind = ChatMessageKind.TEXT,
+                    createdAt = now,
+                ),
+            )
+            chatRepository.touchConversation(conversationId, now)
+            _uiState.update { it.copy(chat = it.chat.copy(sending = false, error = null, retryText = null)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(chat = it.chat.copy(sending = false, error = chatErrorMessage(e), retryText = text))
+            }
+        }
+    }
+
+    private fun chatErrorMessage(error: Throwable): String =
+        error.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.chat_error_generic)
+
+    // ---- "我的" account tab -----------------------------------------------------------------
+
+    private fun restoreSession() {
+        val session = authRepository.cachedSession() ?: return
+        _uiState.update { it.copy(account = it.account.copy(user = session.user, checking = true)) }
+        viewModelScope.launch {
+            try {
+                val user = authRepository.me(session.token)
+                authRepository.saveUser(user)
+                _uiState.update {
+                    it.copy(
+                        account = it.account.copy(
+                            user = user,
+                            checking = false,
+                            error = null,
+                            serverConnected = true,
+                            serverError = null,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AuthException) {
+                if (e.httpStatus == 401) {
+                    authRepository.clearSession()
+                    _uiState.update {
+                        it.copy(account = it.account.copy(user = null, checking = false, error = null))
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            account = it.account.copy(
+                                checking = false,
+                                serverConnected = false,
+                                serverError = accountErrorMessage(e),
+                            ),
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        account = it.account.copy(
+                            checking = false,
+                            serverConnected = false,
+                            serverError = accountErrorMessage(e),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshServerHealth() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(account = it.account.copy(serverChecking = true)) }
+            try {
+                authRepository.health()
+                _uiState.update {
+                    it.copy(account = it.account.copy(serverConnected = true, serverError = null, serverChecking = false))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        account = it.account.copy(
+                            serverConnected = false,
+                            serverError = accountErrorMessage(e),
+                            serverChecking = false,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun login(username: String, password: String) {
+        if (_uiState.value.account.loading) return
+        _uiState.update { it.copy(account = it.account.copy(loading = true, error = null)) }
+        viewModelScope.launch {
+            try {
+                val session = authRepository.login(username.trim(), password)
+                _uiState.update {
+                    it.copy(
+                        account = it.account.copy(
+                            user = session.user,
+                            loading = false,
+                            error = null,
+                            notice = null,
+                            serverConnected = true,
+                            serverError = null,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(account = it.account.copy(loading = false, error = accountErrorMessage(e))) }
+            }
+        }
+    }
+
+    fun register(username: String, password: String, nickname: String) {
+        if (_uiState.value.account.loading) return
+        _uiState.update { it.copy(account = it.account.copy(loading = true, error = null)) }
+        viewModelScope.launch {
+            try {
+                authRepository.register(username.trim(), password, nickname.trim().ifEmpty { null })
+                _uiState.update {
+                    it.copy(
+                        account = it.account.copy(
+                            loading = false,
+                            error = null,
+                            registerSuccessUsername = username.trim(),
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(account = it.account.copy(loading = false, error = accountErrorMessage(e))) }
+            }
+        }
+    }
+
+    fun logout() {
+        authRepository.clearSession()
+        _uiState.update {
+            it.copy(
+                account = it.account.copy(
+                    user = null,
+                    error = null,
+                    notice = null,
+                    registerSuccessUsername = null,
+                ),
+            )
+        }
+    }
+
+    fun updateProfile(nickname: String, email: String?, bio: String) {
+        val token = authRepository.cachedSession()?.token
+        if (token == null) {
+            _uiState.update {
+                it.copy(account = it.account.copy(error = appContext.getString(R.string.account_not_logged_in)))
+            }
+            return
+        }
+        _uiState.update { it.copy(account = it.account.copy(loading = true, error = null, notice = null)) }
+        viewModelScope.launch {
+            try {
+                val user = authRepository.updateProfile(token, nickname, email, bio)
+                _uiState.update {
+                    it.copy(
+                        account = it.account.copy(
+                            user = user,
+                            loading = false,
+                            error = null,
+                            notice = appContext.getString(R.string.account_profile_saved),
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(account = it.account.copy(loading = false, error = accountErrorMessage(e))) }
+            }
+        }
+    }
+
+    fun changePassword(oldPassword: String, newPassword: String) {
+        val token = authRepository.cachedSession()?.token
+        if (token == null) {
+            _uiState.update {
+                it.copy(account = it.account.copy(error = appContext.getString(R.string.account_not_logged_in)))
+            }
+            return
+        }
+        _uiState.update { it.copy(account = it.account.copy(loading = true, error = null, notice = null)) }
+        viewModelScope.launch {
+            try {
+                authRepository.changePassword(token, oldPassword, newPassword)
+                _uiState.update {
+                    it.copy(
+                        account = it.account.copy(
+                            loading = false,
+                            error = null,
+                            notice = appContext.getString(R.string.account_change_password_success),
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(account = it.account.copy(loading = false, error = accountErrorMessage(e))) }
+            }
+        }
+    }
+
+    fun clearAccountError() {
+        if (_uiState.value.account.error != null) {
+            _uiState.update { it.copy(account = it.account.copy(error = null)) }
+        }
+    }
+
+    fun clearAccountNotice() {
+        if (_uiState.value.account.notice != null) {
+            _uiState.update { it.copy(account = it.account.copy(notice = null)) }
+        }
+    }
+
+    fun clearRegisterSuccess() {
+        if (_uiState.value.account.registerSuccessUsername != null) {
+            _uiState.update { it.copy(account = it.account.copy(registerSuccessUsername = null)) }
+        }
+    }
+
+    private fun accountErrorMessage(error: Throwable): String = when (error) {
+        is AuthNetworkException -> appContext.getString(
+            R.string.account_error_network,
+            error.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.account_error_generic),
+        )
+        is AuthException -> when (error.code) {
+            "USERNAME_TAKEN" -> appContext.getString(R.string.account_error_username_taken)
+            "UNAUTHORIZED", "INVALID_CREDENTIALS", "INVALID_TOKEN" ->
+                error.message?.takeIf { it.isNotBlank() }
+                    ?: appContext.getString(R.string.account_error_unauthorized)
+            else -> error.message?.takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.account_error_generic)
+        }
+        else -> error.message?.takeIf { it.isNotBlank() }
+            ?: appContext.getString(R.string.account_error_generic)
     }
 
     fun startMock() {

@@ -1,6 +1,7 @@
 package com.snake.mobilespoofing.core.data.di
 
 import android.content.Context
+import com.snake.mobilespoofing.core.data.ChatDao
 import com.snake.mobilespoofing.core.data.FavoriteDao
 import com.snake.mobilespoofing.core.data.RunRecordDao
 import com.snake.mobilespoofing.core.data.ScenarioDao
@@ -34,4 +35,7 @@ object DataModule {
 
     @Provides
     fun runRecordDao(database: SpoofingDatabase): RunRecordDao = database.runRecordDao()
+
+    @Provides
+    fun chatDao(database: SpoofingDatabase): ChatDao = database.chatDao()
 }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,9 +30,9 @@ import com.snake.mobilespoofing.ui.theme.appColors
  * API 31 through a simple modifier. A near-opaque surface plus a hairline gives the same quiet
  * "toolbar over content" feel and works on every supported API.
  *
- * The second row carries the course UI's top-level entry points: scenario library, run history and
- * the AI assistant. They are plain icon buttons whose content description is the destination name,
- * so TalkBack announces them.
+ * The second row carries the top-level entry points that are not tabs: scenario library and run
+ * history. (The AI assistant is the first bottom tab now, so its old icon is gone.) They are plain
+ * icon buttons whose content description is the destination name.
  */
 @Composable
 fun AppTopBar(
@@ -41,7 +40,6 @@ fun AppTopBar(
     modifier: Modifier = Modifier,
     onOpenScenarios: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
-    onOpenAi: () -> Unit = {},
 ) {
     val colors = MaterialTheme.appColors
 
@@ -86,11 +84,6 @@ fun AppTopBar(
                 icon = Icons.Default.DateRange,
                 label = stringResource(R.string.nav_history),
                 onClick = onOpenHistory,
-            )
-            TopBarNavButton(
-                icon = Icons.Default.Star,
-                label = stringResource(R.string.nav_ai),
-                onClick = onOpenAi,
             )
         }
     }

@@ -9,6 +9,8 @@ import com.snake.mobilespoofing.core.model.GeoPoint
 import com.snake.mobilespoofing.core.model.SessionState
 import com.snake.mobilespoofing.core.model.canStartNewSession
 import com.snake.mobilespoofing.core.model.isSessionActive
+import com.snake.mobilespoofing.ui.account.AccountUiState
+import com.snake.mobilespoofing.ui.chat.ChatUiState
 
 /** What tapping the map means right now. */
 enum class SimulationMode { STATIC, ROUTE }
@@ -43,6 +45,10 @@ data class MainUiState(
      */
     val notificationsGranted: Boolean = false,
     val message: String? = null,
+    /** State of the AI chat tab (conversations, messages, input, sending, error). */
+    val chat: ChatUiState = ChatUiState(),
+    /** State of the "我的" account tab (session, server health, form status). */
+    val account: AccountUiState = AccountUiState(),
 ) {
     val canStart: Boolean
         get() = when (mode) {

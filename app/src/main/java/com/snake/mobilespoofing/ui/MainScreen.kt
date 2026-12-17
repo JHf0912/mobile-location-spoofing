@@ -66,7 +66,6 @@ data class MainActions(
     /** Course UI: top-level destinations reachable from the app bar. */
     val onOpenScenarios: () -> Unit = {},
     val onOpenHistory: () -> Unit = {},
-    val onOpenAi: () -> Unit = {},
 )
 
 @Composable
@@ -87,7 +86,6 @@ fun MainScreen(
                 session = state.session,
                 onOpenScenarios = actions.onOpenScenarios,
                 onOpenHistory = actions.onOpenHistory,
-                onOpenAi = actions.onOpenAi,
             )
         },
         bottomBar = {
