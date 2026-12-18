@@ -68,6 +68,11 @@ import com.snake.mobilespoofing.ui.admin.AdminUiState
 import com.snake.mobilespoofing.ui.input.CoordinateParseError
 import com.snake.mobilespoofing.ui.input.CoordinateParseResult
 import com.snake.mobilespoofing.ui.input.parseCoordinateInput
+import com.snake.mobilespoofing.ui.chat.AttachmentStore
+import com.snake.mobilespoofing.ui.chat.ChatAttachment
+import com.snake.mobilespoofing.ui.chat.ChatAttachmentCodec
+import com.snake.mobilespoofing.ui.chat.ChatAttachmentKind
+import com.snake.mobilespoofing.ui.chat.ChatAttachmentPolicy
 import com.snake.mobilespoofing.ui.chat.ChatDraftCodec
 import com.snake.mobilespoofing.ui.chat.ChatIntent
 import com.snake.mobilespoofing.ui.chat.ChatIntentRouter
@@ -831,6 +836,9 @@ class MainViewModel @Inject constructor(
     /** Created once per ViewModel from BuildConfig; null is the supported "no LLM key" mode. */
     private val chatLlmClient = LlmConfig.fromBuildConfig().createClient()
 
+    /** Copies picked files into app storage and turns image attachments into data URLs. */
+    private val attachmentStore = AttachmentStore(appContext)
+
     private fun observeChatConversations() {
         viewModelScope.launch {
             try {
@@ -849,18 +857,81 @@ class MainViewModel @Inject constructor(
         _uiState.update { it.copy(chat = it.chat.copy(input = text.take(ChatPrompts.MAX_INPUT_LENGTH))) }
     }
 
+    /** Adds a composer attachment after the shared policy check (count / size). */
+    fun addChatAttachment(attachment: ChatAttachment) {
+        var rejected = false
+        _uiState.update { state ->
+            val error = ChatAttachmentPolicy.validateAdd(state.chat.pendingAttachments, attachment)
+            if (error != null) {
+                rejected = true
+                state.copy(chat = state.chat.copy(attachmentError = error))
+            } else {
+                rejected = false
+                state.copy(
+                    chat = state.chat.copy(
+                        pendingAttachments = state.chat.pendingAttachments + attachment,
+                        attachmentError = null,
+                    ),
+                )
+            }
+        }
+        // The store already copied the file; a rejected candidate must not leak a copy.
+        if (rejected) attachmentStore.delete(attachment)
+    }
+
+    fun removeChatAttachment(id: String) {
+        val removed = _uiState.value.chat.pendingAttachments.firstOrNull { it.id == id }
+        _uiState.update { state ->
+            state.copy(
+                chat = state.chat.copy(
+                    pendingAttachments = state.chat.pendingAttachments.filterNot { it.id == id },
+                    attachmentError = null,
+                ),
+            )
+        }
+        removed?.let { attachmentStore.delete(it) }
+    }
+
+    /** Shows a composer-level attachment / voice error (from an import failure or permission). */
+    fun setChatAttachmentError(message: String) {
+        _uiState.update { it.copy(chat = it.chat.copy(attachmentError = message)) }
+    }
+
+    fun clearChatAttachmentError() {
+        _uiState.update {
+            if (it.chat.attachmentError == null) it else it.copy(chat = it.chat.copy(attachmentError = null))
+        }
+    }
+
     /**
      * Sends one chat message: ensures a conversation exists (title = first <=20 chars), inserts the
      * USER row, then answers via the scenario generator (SCENARIO_REQUEST) or the general chat
      * prompt. The answer is inserted as an ASSISTANT row; a failure sets `chat.error` (the user
      * message stays) so the UI can offer [retryChat].
+     *
+     * Attachments pending in the composer are encoded on the USER row and cleared atomically; an
+     * attachment-only send is allowed (the text may be empty).
      */
     fun sendChat(text: String) {
         val value = text.trim().take(ChatPrompts.MAX_INPUT_LENGTH)
         val chat = _uiState.value.chat
-        if (value.isEmpty() || chat.sending) return
+        val attachments = chat.pendingAttachments
+        if ((value.isEmpty() && attachments.isEmpty()) || chat.sending) return
+        val title = value.ifBlank {
+            attachments.firstOrNull()?.displayName?.takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.chat_attachment_image)
+        }
         _uiState.update {
-            it.copy(chat = it.chat.copy(input = "", sending = true, error = null, retryText = null))
+            it.copy(
+                chat = it.chat.copy(
+                    input = "",
+                    sending = true,
+                    error = null,
+                    retryText = null,
+                    pendingAttachments = emptyList(),
+                    attachmentError = null,
+                ),
+            )
         }
         viewModelScope.launch {
             try {
@@ -869,7 +940,7 @@ class MainViewModel @Inject constructor(
                 if (conversationId == null) {
                     conversationId = chatRepository.insertConversation(
                         ChatConversationEntity(
-                            title = ChatPrompts.conversationTitle(value),
+                            title = ChatPrompts.conversationTitle(title),
                             createdAt = now,
                             updatedAt = now,
                         ),
@@ -883,6 +954,7 @@ class MainViewModel @Inject constructor(
                         content = value,
                         kind = ChatMessageKind.TEXT,
                         createdAt = now,
+                        attachmentsJson = if (attachments.isEmpty()) null else ChatAttachmentCodec.encode(attachments),
                     ),
                 )
                 chatRepository.touchConversation(conversationId, now)
@@ -891,7 +963,16 @@ class MainViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(chat = it.chat.copy(sending = false, error = chatErrorMessage(e), retryText = value))
+                    it.copy(
+                        chat = it.chat.copy(
+                            sending = false,
+                            error = chatErrorMessage(e),
+                            retryText = value,
+                            // A failed insert must not lose the attachments that were cleared above.
+                            pendingAttachments = (attachments + it.chat.pendingAttachments)
+                                .distinctBy { pending -> pending.id },
+                        ),
+                    )
                 }
             }
         }
@@ -920,7 +1001,9 @@ class MainViewModel @Inject constructor(
     fun newChatConversation() {
         if (_uiState.value.chat.sending) return
         activateChatConversation(null)
-        _uiState.update { it.copy(chat = it.chat.copy(input = "")) }
+        _uiState.update {
+            it.copy(chat = it.chat.copy(input = "", pendingAttachments = emptyList(), attachmentError = null))
+        }
     }
 
     fun selectChatConversation(conversationId: Long) {
@@ -931,6 +1014,10 @@ class MainViewModel @Inject constructor(
     fun deleteChatConversation(conversationId: Long) {
         viewModelScope.launch {
             try {
+                // Delete the copied attachment files of this conversation before its rows go.
+                val attachments = chatRepository.observeMessages(conversationId).first()
+                    .flatMap { ChatAttachmentCodec.decode(it.attachmentsJson) }
+                attachments.forEach { attachmentStore.delete(it) }
                 chatRepository.deleteMessages(conversationId)
                 chatRepository.deleteConversation(conversationId)
                 if (_uiState.value.chat.activeConversationId == conversationId) {
@@ -947,6 +1034,7 @@ class MainViewModel @Inject constructor(
     private fun activateChatConversation(conversationId: Long?) {
         chatMessagesJob?.cancel()
         chatMessagesJob = null
+        val pending = _uiState.value.chat.pendingAttachments
         _uiState.update {
             it.copy(
                 chat = it.chat.copy(
@@ -955,9 +1043,13 @@ class MainViewModel @Inject constructor(
                     error = null,
                     retryText = null,
                     pendingActions = emptyList(),
+                    pendingAttachments = emptyList(),
+                    attachmentError = null,
                 ),
             )
         }
+        // Attachments pending in the composer belong to the conversation we just left.
+        pending.forEach { attachmentStore.delete(it) }
         if (conversationId == null) return
         chatMessagesJob = viewModelScope.launch {
             try {
@@ -1013,7 +1105,17 @@ class MainViewModel @Inject constructor(
 
             val history = chatRepository.observeMessages(conversationId).first()
             val userText = ChatPrompts.buildUserMessage(history)
-            val raw = client.complete(AiActionContext.systemPrompt(aiStateSummary()), userText)
+            val imageDataUrls = attachmentStore.imageDataUrls(
+                ChatAttachmentCodec.decode(
+                    history.lastOrNull { it.role == ChatRole.USER }?.attachmentsJson,
+                ).filter { it.kind == ChatAttachmentKind.IMAGE },
+            )
+            val actionSystemPrompt = AiActionContext.systemPrompt(aiStateSummary())
+            val raw = if (imageDataUrls.isNotEmpty()) {
+                client.completeWithImages(actionSystemPrompt, userText, imageDataUrls)
+            } else {
+                client.complete(actionSystemPrompt, userText)
+            }
             val plan = AiActionParser.parsePlan(raw)
             if (plan != null) {
                 deliverAiPlan(conversationId, plan)
@@ -1022,10 +1124,14 @@ class MainViewModel @Inject constructor(
 
             // Not an action-plan JSON reply: fall back to the pre-existing plain chat prompt.
             val reply = ChatPrompts.normalizeReply(
-                client.complete(
-                    systemPrompt = ChatPrompts.SYSTEM_PROMPT,
-                    userText = userText,
-                ),
+                if (imageDataUrls.isNotEmpty()) {
+                    client.completeWithImages(ChatPrompts.SYSTEM_PROMPT, userText, imageDataUrls)
+                } else {
+                    client.complete(
+                        systemPrompt = ChatPrompts.SYSTEM_PROMPT,
+                        userText = userText,
+                    )
+                },
             )
             insertAssistantText(conversationId, reply)
         } catch (e: CancellationException) {

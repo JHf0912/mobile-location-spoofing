@@ -594,6 +594,114 @@ class SpoofingDatabaseTest {
         }
     }
 
+    /**
+     * Builds a real version-4 SQLite file by hand (the exact 4.json schema: all five v4 tables,
+     * the chat index/FK and its identity hash) and opens it through [SpoofingDatabase.create],
+     * which must run [SpoofingDatabase.MIGRATION_4_5]. Room validates the resulting schema
+     * itself, so this also proves the migration SQL matches the entities.
+     */
+    @Test
+    fun migration4To5KeepsMessagesAndAddsAttachmentsColumn() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(DATABASE_NAME)
+
+        val v4 = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            v4.execSQL(
+                "CREATE TABLE IF NOT EXISTS `favorite_locations` (`id` INTEGER PRIMARY KEY " +
+                    "AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `latitude` REAL NOT NULL, " +
+                    "`longitude` REAL NOT NULL, `coordType` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                    "`group_name` TEXT NOT NULL)",
+            )
+            v4.execSQL(
+                "CREATE TABLE IF NOT EXISTS `scenarios` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, `mode` TEXT NOT NULL, `waypoints_json` TEXT NOT NULL, " +
+                    "`speed_name` TEXT, `end_behavior` TEXT, `source` TEXT NOT NULL, `note` TEXT NOT NULL, " +
+                    "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                    "`speed_multiplier` REAL NOT NULL, `stops_json` TEXT)",
+            )
+            v4.execSQL(
+                "CREATE TABLE IF NOT EXISTS `run_records` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`scenario_name` TEXT NOT NULL, `mode` TEXT NOT NULL, `started_at` INTEGER NOT NULL, " +
+                    "`ended_at` INTEGER NOT NULL, `duration_ms` INTEGER NOT NULL, `outcome` TEXT NOT NULL, " +
+                    "`note` TEXT NOT NULL)",
+            )
+            v4.execSQL(
+                "CREATE TABLE IF NOT EXISTS `chat_conversations` (`id` INTEGER PRIMARY KEY " +
+                    "AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `created_at` INTEGER NOT NULL, " +
+                    "`updated_at` INTEGER NOT NULL)",
+            )
+            v4.execSQL(
+                "CREATE TABLE IF NOT EXISTS `chat_messages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT " +
+                    "NOT NULL, `conversation_id` INTEGER NOT NULL, `role` TEXT NOT NULL, " +
+                    "`content` TEXT NOT NULL, `kind` TEXT NOT NULL, `created_at` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`conversation_id`) REFERENCES `chat_conversations`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            v4.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_chat_messages_conversation_id` " +
+                    "ON `chat_messages` (`conversation_id`)",
+            )
+            v4.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+            v4.execSQL(
+                "INSERT OR REPLACE INTO room_master_table (id,identity_hash) " +
+                    "VALUES(42, '7b7a309b33a0daaf86c0825764ec6306')",
+            )
+            v4.execSQL(
+                "INSERT INTO chat_conversations (id, title, created_at, updated_at) " +
+                    "VALUES (1, 'legacy chat', 1, 1)",
+            )
+            v4.execSQL(
+                "INSERT INTO chat_messages (id, conversation_id, role, content, kind, created_at) " +
+                    "VALUES (7, 1, 'USER', 'legacy message', 'TEXT', 1)",
+            )
+            v4.version = 4
+        } finally {
+            v4.close()
+        }
+
+        val migrated = SpoofingDatabase.create(context)
+        try {
+            val chatDao = migrated.chatDao()
+            val legacy = chatDao.observeMessages(1L).first().single()
+            assertEquals(7L, legacy.id)
+            assertEquals("legacy message", legacy.content)
+            assertEquals("USER", legacy.role)
+            assertEquals("TEXT", legacy.kind)
+            assertEquals(1L, legacy.createdAt)
+            assertNull(legacy.attachmentsJson)
+
+            // The new column accepts a value on an existing row.
+            migrated.openHelper.writableDatabase.execSQL(
+                "UPDATE chat_messages SET attachments_json = ? WHERE id = ?",
+                arrayOf<Any>("""[{"id":"a"}]""", 7L),
+            )
+            assertEquals(
+                """[{"id":"a"}]""",
+                chatDao.observeMessages(1L).first().single().attachmentsJson,
+            )
+
+            // New messages carry their attachment JSON through the entity.
+            val newId = chatDao.insertMessage(
+                ChatMessageEntity(
+                    conversationId = 1L,
+                    role = "ASSISTANT",
+                    content = "with attachment",
+                    createdAt = 2L,
+                    attachmentsJson = """[{"id":"b"}]""",
+                ),
+            )
+            assertTrue(newId > 0)
+            val messages = chatDao.observeMessages(1L).first()
+            assertEquals(listOf("legacy message", "with attachment"), messages.map { it.content })
+            assertEquals("""[{"id":"a"}]""", messages.first().attachmentsJson)
+            assertEquals("""[{"id":"b"}]""", messages.last().attachmentsJson)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
     private companion object {
         // Must match SpoofingDatabase.create(...), which is the builder the app actually uses.
         const val DATABASE_NAME = "spoofing.db"

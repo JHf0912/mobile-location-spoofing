@@ -25,4 +25,5 @@ data class ChatMessageEntity(
     val content: String,
     val kind: String = "TEXT", // "TEXT" | "SCENARIO_DRAFT"
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "attachments_json") val attachmentsJson: String? = null,
 )

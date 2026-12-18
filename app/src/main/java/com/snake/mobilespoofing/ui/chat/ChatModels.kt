@@ -35,6 +35,10 @@ data class ChatUiState(
     val retryText: String? = null,
     /** Actions parsed from the last AI reply that need the user's 确认 before they run. */
     val pendingActions: List<AppAiAction> = emptyList(),
+    /** Attachments waiting in the composer for the next message. */
+    val pendingAttachments: List<ChatAttachment> = emptyList(),
+    /** Last attachment policy / import error shown by the composer. */
+    val attachmentError: String? = null,
 ) {
-    val canSend: Boolean get() = input.isNotBlank() && !sending
+    val canSend: Boolean get() = (input.isNotBlank() || pendingAttachments.isNotEmpty()) && !sending
 }

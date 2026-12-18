@@ -11,6 +11,16 @@ import com.snake.mobilespoofing.BuildConfig
  */
 interface LlmClient {
     suspend fun complete(systemPrompt: String, userText: String): String
+
+    /**
+     * Like [complete], but with image attachments supplied as `data:image/...;base64,...` URLs.
+     * The default ignores them so text-only implementations keep working.
+     */
+    suspend fun completeWithImages(
+        systemPrompt: String,
+        userText: String,
+        imageDataUrls: List<String>,
+    ): String = complete(systemPrompt, userText)
 }
 
 /** A user-presentable LLM failure. Its message never contains the API key. */

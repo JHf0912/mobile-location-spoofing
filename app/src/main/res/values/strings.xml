@@ -314,6 +314,25 @@
     <string name="chat_delete">删除对话</string>
     <string name="chat_close">关闭</string>
     <string name="chat_draft_invalid">场景草稿数据无法读取</string>
+    <string name="chat_attach_camera">相机</string>
+    <string name="chat_attach_album">相册</string>
+    <string name="chat_attach_file">文件</string>
+    <string name="chat_attach_add">添加附件</string>
+    <string name="chat_attach_sheet_title">添加附件</string>
+    <string name="chat_attachment_remove">移除附件</string>
+    <string name="chat_attachment_add_failed">添加附件失败，请重试</string>
+    <string name="chat_attachment_image">图片</string>
+    <string name="chat_switch_to_voice">切换到语音输入</string>
+    <string name="chat_switch_to_keyboard">切换到键盘输入</string>
+    <string name="chat_voice_hold">按住 说话</string>
+    <string name="chat_voice_release">松开 发送</string>
+    <string name="chat_voice_listening">正在聆听… 松开发送，上滑取消</string>
+    <string name="chat_voice_processing">正在识别…</string>
+    <string name="chat_voice_unavailable">当前设备无语音识别服务，请用键盘输入</string>
+    <string name="chat_voice_permission_denied">需要麦克风权限才能语音输入</string>
+    <string name="chat_voice_permission_granted">已授予麦克风权限，请再次按住说话</string>
+    <string name="chat_voice_timeout">语音识别超时，请重试</string>
+    <string name="chat_attachment_max_count">最多5个附件</string>
 
     <!-- Account tab -->
     <string name="account_title">我的</string>

@@ -60,6 +60,10 @@ internal fun AppTabShell(
                             viewModel.onTabSelected(AppTab.LOCATION)
                         },
                         onSaveDraft = viewModel::saveDraft,
+                        onAddAttachment = viewModel::addChatAttachment,
+                        onRemoveAttachment = viewModel::removeChatAttachment,
+                        onAttachmentError = viewModel::setChatAttachmentError,
+                        onClearAttachmentError = viewModel::clearChatAttachmentError,
                     )
 
                     AppTab.LOCATION -> MainRoute(

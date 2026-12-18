@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ChatConversationEntity::class,
         ChatMessageEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class SpoofingDatabase : RoomDatabase() {
@@ -115,12 +115,24 @@ abstract class SpoofingDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds the nullable chat-message attachment payload (`5.json`). The column is optional
+         * with a NULL default, so old messages are untouched and read back `attachmentsJson == null`.
+         */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `chat_messages` ADD COLUMN `attachments_json` TEXT",
+                )
+            }
+        }
+
         fun create(context: Context): SpoofingDatabase {
             return Room.databaseBuilder(
                 context,
                 SpoofingDatabase::class.java,
                 "spoofing.db",
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
         }
     }
 }

@@ -44,12 +44,31 @@ object ChatPrompts {
             } else {
                 message.content
             }
-            "$speaker：$content"
+            buildString {
+                append("$speaker：$content")
+                ChatAttachmentCodec.decode(message.attachmentsJson).forEach { attachment ->
+                    append("\n")
+                    append(attachmentContext(attachment))
+                }
+            }
         }
         return buildString {
             append("以下是最近的对话记录（按时间顺序）：\n")
             append(lines.joinToString("\n"))
             append("\n\n请回答最后一条用户消息。")
+        }
+    }
+
+    /**
+     * The prompt text for one attached item: images as a marker, files as a marker plus their
+     * text excerpt when [ChatAttachment.textPreview] exists (already capped at 8000 chars).
+     */
+    fun attachmentContext(attachment: ChatAttachment): String = when (attachment.kind) {
+        ChatAttachmentKind.IMAGE -> "[图片：${attachment.displayName}]"
+        ChatAttachmentKind.FILE -> buildString {
+            append("[文件：${attachment.displayName}]")
+            val preview = attachment.textPreview
+            if (preview != null) append("\n文件内容节选：\n").append(preview)
         }
     }
 

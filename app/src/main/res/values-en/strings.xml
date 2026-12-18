@@ -314,6 +314,25 @@
     <string name="chat_delete">Delete conversation</string>
     <string name="chat_close">Close</string>
     <string name="chat_draft_invalid">This scenario draft could not be read</string>
+    <string name="chat_attach_camera">Camera</string>
+    <string name="chat_attach_album">Album</string>
+    <string name="chat_attach_file">Files</string>
+    <string name="chat_attach_add">Add attachment</string>
+    <string name="chat_attach_sheet_title">Add attachment</string>
+    <string name="chat_attachment_remove">Remove attachment</string>
+    <string name="chat_attachment_add_failed">Could not add the attachment. Please try again.</string>
+    <string name="chat_attachment_image">Image</string>
+    <string name="chat_switch_to_voice">Switch to voice input</string>
+    <string name="chat_switch_to_keyboard">Switch to keyboard input</string>
+    <string name="chat_voice_hold">Hold to talk</string>
+    <string name="chat_voice_release">Release to send</string>
+    <string name="chat_voice_listening">Listening… Release to send, swipe up to cancel</string>
+    <string name="chat_voice_processing">Recognizing…</string>
+    <string name="chat_voice_unavailable">No speech recognition service is available on this device. Please use the keyboard.</string>
+    <string name="chat_voice_permission_denied">Microphone permission is required for voice input.</string>
+    <string name="chat_voice_permission_granted">Microphone permission granted. Hold to talk again.</string>
+    <string name="chat_voice_timeout">Voice recognition timed out. Please try again.</string>
+    <string name="chat_attachment_max_count">Up to 5 attachments</string>
 
     <!-- Account tab -->
     <string name="account_title">Me</string>

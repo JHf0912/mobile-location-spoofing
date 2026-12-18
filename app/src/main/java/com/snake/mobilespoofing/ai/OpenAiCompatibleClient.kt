@@ -15,7 +15,8 @@ import org.json.JSONObject
  * No third-party HTTP or JSON dependency is added: org.json ships with Android. The request is
  * `POST {baseUrl}/chat/completions` with a bearer token, the two chat messages, temperature 0.2
  * and `response_format: json_object` (DeepSeek and other OpenAI-compatible endpoints accept it).
- * The blocking work runs on [Dispatchers.IO] and both timeouts are ~20 s.
+ * The blocking work runs on [Dispatchers.IO]. Text requests time out after ~20 s; image requests
+ * allow the read timeout to grow to at least 60 s because multimodal inference takes longer.
  *
  * Failures throw [LlmException] with a readable message. Response snippets are redacted of the API
  * key before being embedded, and the key is never part of any message.
@@ -36,14 +37,29 @@ class OpenAiCompatibleClient(
             extractMessageContent(response)
         }
 
-    private fun post(endpoint: String, payload: String): String {
+    override suspend fun completeWithImages(
+        systemPrompt: String,
+        userText: String,
+        imageDataUrls: List<String>,
+    ): String = withContext(Dispatchers.IO) {
+        val endpoint = chatCompletionsUrl(baseUrl)
+        val payload = buildMultimodalChatRequestBody(model, systemPrompt, userText, imageDataUrls)
+        val response = post(endpoint, payload, timeoutMs = maxOf(readTimeoutMs, MULTIMODAL_READ_TIMEOUT_MS))
+        extractMessageContent(response)
+    }
+
+    private fun post(
+        endpoint: String,
+        payload: String,
+        timeoutMs: Int = readTimeoutMs,
+    ): String {
         var connection: HttpURLConnection? = null
         try {
             connection = URL(endpoint).openConnection() as? HttpURLConnection
                 ?: throw LlmException("LLM 接口地址无效：$endpoint")
             connection.requestMethod = "POST"
             connection.connectTimeout = connectTimeoutMs
-            connection.readTimeout = readTimeoutMs
+            connection.readTimeout = timeoutMs
             connection.doOutput = true
             connection.setRequestProperty("Authorization", "Bearer $apiKey")
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -85,6 +101,7 @@ class OpenAiCompatibleClient(
 
     companion object {
         const val DEFAULT_TIMEOUT_MS = 20_000
+        const val MULTIMODAL_READ_TIMEOUT_MS = 60_000
     }
 }
 
@@ -102,6 +119,37 @@ internal fun buildChatRequestBody(model: String, systemPrompt: String, userText:
     val messages = JSONArray()
         .put(JSONObject().put("role", "system").put("content", systemPrompt))
         .put(JSONObject().put("role", "user").put("content", userText))
+    return JSONObject()
+        .put("model", model)
+        .put("messages", messages)
+        .put("temperature", 0.2)
+        .put("response_format", JSONObject().put("type", "json_object"))
+        .toString()
+}
+
+/**
+ * The multimodal request body: the system prompt stays a plain string and the user message's
+ * content is an array of `{"type":"text"}` + one `{"type":"image_url"}` part per data URL
+ * (the shape OpenAI-compatible chat-completions APIs accept).
+ */
+internal fun buildMultimodalChatRequestBody(
+    model: String,
+    systemPrompt: String,
+    userText: String,
+    imageDataUrls: List<String>,
+): String {
+    val userContent = JSONArray()
+        .put(JSONObject().put("type", "text").put("text", userText))
+    imageDataUrls.forEach { url ->
+        userContent.put(
+            JSONObject()
+                .put("type", "image_url")
+                .put("image_url", JSONObject().put("url", url)),
+        )
+    }
+    val messages = JSONArray()
+        .put(JSONObject().put("role", "system").put("content", systemPrompt))
+        .put(JSONObject().put("role", "user").put("content", userContent))
     return JSONObject()
         .put("model", model)
         .put("messages", messages)

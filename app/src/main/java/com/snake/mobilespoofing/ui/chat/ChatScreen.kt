@@ -1,6 +1,7 @@
 package com.snake.mobilespoofing.ui.chat
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,11 +45,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -88,6 +91,10 @@ fun ChatScreen(
     onOpenScenarioAssistant: () -> Unit,
     onApplyDraft: (ScenarioDraft) -> Unit,
     onSaveDraft: (ScenarioDraft) -> Unit,
+    onAddAttachment: (ChatAttachment) -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onAttachmentError: (String) -> Unit,
+    onClearAttachmentError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.appColors
@@ -105,11 +112,17 @@ fun ChatScreen(
             )
         },
         bottomBar = {
-            ChatInputBar(
+            ChatComposer(
                 input = chat.input,
                 canSend = chat.canSend,
+                pendingAttachments = chat.pendingAttachments,
+                attachmentError = chat.attachmentError,
                 onInputChange = onInputChange,
-                onSend = { onSend(chat.input) },
+                onSend = onSend,
+                onAddAttachment = onAddAttachment,
+                onRemoveAttachment = onRemoveAttachment,
+                onAttachmentError = onAttachmentError,
+                onClearAttachmentError = onClearAttachmentError,
             )
         },
     ) { innerPadding ->
@@ -295,8 +308,20 @@ private fun ChatMessageRow(
     onSaveDraft: (ScenarioDraft) -> Unit,
 ) {
     if (message.role == ChatRole.USER) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            ChatTextBubble(text = message.content, isUser = true)
+        val attachments = remember(message.attachmentsJson) {
+            ChatAttachmentCodec.decode(message.attachmentsJson)
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+        ) {
+            if (attachments.isNotEmpty()) {
+                ChatMessageAttachments(attachments)
+            }
+            if (message.content.isNotBlank()) {
+                ChatTextBubble(text = message.content, isUser = true)
+            }
         }
     } else if (message.kind == ChatMessageKind.SCENARIO_DRAFT) {
         val draft = remember(message.content) { ChatDraftCodec.decode(message.content) }
@@ -310,6 +335,92 @@ private fun ChatMessageRow(
     } else {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
             ChatTextBubble(text = message.content, isUser = false)
+        }
+    }
+}
+
+/** The attachments of a USER message: image thumbnails and file chips. */
+@Composable
+private fun ChatMessageAttachments(attachments: List<ChatAttachment>) {
+    val context = LocalContext.current
+    val store = remember(context) { AttachmentStore(context) }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+    ) {
+        attachments.forEach { attachment ->
+            when (attachment.kind) {
+                ChatAttachmentKind.IMAGE -> ChatMessageImage(attachment, store)
+                ChatAttachmentKind.FILE -> ChatMessageFileChip(attachment)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatMessageImage(attachment: ChatAttachment, store: AttachmentStore) {
+    val colors = MaterialTheme.appColors
+    val thumbnail by produceState<ImageBitmap?>(initialValue = null, key1 = attachment.path) {
+        value = store.thumbnail(attachment)
+    }
+    val image = thumbnail
+    if (image != null) {
+        Image(
+            bitmap = image,
+            contentDescription = attachment.displayName,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(120.dp).clip(RoundedCornerShape(14.dp)),
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(120.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.surfaceMuted),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = ChatIcons.Image,
+                contentDescription = attachment.displayName,
+                tint = colors.muted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatMessageFileChip(attachment: ChatAttachment) {
+    val colors = MaterialTheme.appColors
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.hairline),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+        ) {
+            Icon(
+                imageVector = ChatIcons.AttachFile,
+                contentDescription = null,
+                tint = colors.muted,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = attachment.displayName,
+                modifier = Modifier.widthIn(max = 220.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = formatAttachmentSize(attachment.sizeBytes),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+            )
         }
     }
 }
@@ -449,50 +560,6 @@ private fun ChatDraftCard(
                     shape = RoundedCornerShape(AppRadius.control),
                 ) {
                     Text(text = stringResource(R.string.ai_action_save), style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChatInputBar(
-    input: String,
-    canSend: Boolean,
-    onInputChange: (String) -> Unit,
-    onSend: () -> Unit,
-) {
-    val colors = MaterialTheme.appColors
-    Surface(color = colors.surface, shadowElevation = 8.dp) {
-        Column(Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = colors.hairline)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(
-                    start = AppSpacing.md,
-                    end = AppSpacing.sm,
-                    top = AppSpacing.xs,
-                    bottom = AppSpacing.xs,
-                ),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { onInputChange(it.take(ChatPrompts.MAX_INPUT_LENGTH)) },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
-                    maxLines = 4,
-                    shape = RoundedCornerShape(AppRadius.control),
-                    supportingText = {
-                        Text("${input.length}/${ChatPrompts.MAX_INPUT_LENGTH}")
-                    },
-                )
-                Spacer(Modifier.width(AppSpacing.xs))
-                IconButton(onClick = onSend, enabled = canSend) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = stringResource(R.string.chat_send),
-                        tint = if (canSend) colors.primary else colors.muted,
-                    )
                 }
             }
         }
