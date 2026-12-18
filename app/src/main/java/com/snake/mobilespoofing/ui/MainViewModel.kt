@@ -1477,6 +1477,7 @@ class MainViewModel @Inject constructor(
             )
         }
         viewModelScope.launch { loadInitialSocialMessages(conversation.id) }
+        navigateTo(AppScreen.CHAT_ROOM)
     }
 
     private suspend fun loadInitialSocialMessages(conversationId: Long) {
