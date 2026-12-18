@@ -13,13 +13,16 @@ import org.json.JSONObject
  * response was received (DNS failure, timeout, connection refused).
  */
 interface AuthApi {
-    /** POST /api/register `{nickname,pass}` -> 200 `{token,user:{id,nickname}}`; 409 nickname taken. */
-    suspend fun register(nickname: String, pass: String): AuthSession
+    /**
+     * POST /api/register `{nickname,pass}` (plus `userCode` only when [userCode] is non-blank)
+     * -> 200 `{token,user:{id,nickname,user_code}}`; 409 nickname or user ID already taken.
+     */
+    suspend fun register(nickname: String, pass: String, userCode: String? = null): AuthSession
 
     /** POST /api/login `{nickname,pass}` -> 200 `{token,user}`; 401 bad credentials, 429 rate limited. */
     suspend fun login(nickname: String, pass: String): AuthSession
 
-    /** GET /api/me (Bearer) -> 200 `{user:{session_id,user_id,nickname}}`; 401 when the token is invalid. */
+    /** GET /api/me (Bearer) -> 200 `{user:{session_id,user_id,nickname,user_code}}`; 401 when the token is invalid. */
     suspend fun me(token: String): AuthUser
 
     /** POST /api/logout (Bearer) -> `{ok:true}` (deletes the current session). */
@@ -39,13 +42,16 @@ class HttpAuthApi(
     private val baseUrl: String = BuildConfig.API_BASE_URL,
 ) : AuthApi {
 
-    override suspend fun register(nickname: String, pass: String): AuthSession =
+    override suspend fun register(nickname: String, pass: String, userCode: String?): AuthSession =
         call(
             "POST",
             "/api/register",
             body = JSONObject().apply {
                 put("nickname", nickname)
                 put("pass", pass)
+                // Optional: a blank ID means "let the server assign u%06d", so omit the key
+                // entirely rather than sending "" (which the server would reject as invalid).
+                userCode?.trim()?.takeIf { it.isNotBlank() }?.let { put("userCode", it) }
             },
         ) { AccountJson.parseSession(JSONObject(it)) }
 

@@ -353,6 +353,8 @@
     <string name="account_register_button">Sign up</string>
     <string name="account_register_has_account">Already have an account? Sign in</string>
     <string name="account_register_success">Registration successful. Please sign in.</string>
+    <string name="account_register_user_id">User ID (optional)</string>
+    <string name="account_user_id_hint">3–20 letters, digits, or underscores; leave blank to let the system assign one</string>
     <string name="account_username_hint">3–20 letters, digits or underscores</string>
     <string name="account_password_hint">At least 6 characters</string>
     <string name="account_toggle_password_show">Show</string>
@@ -363,6 +365,7 @@
     <string name="account_error_password_empty">Enter a password</string>
     <string name="account_error_password_length">Password must be at least 6 characters</string>
     <string name="account_error_confirm_mismatch">Passwords do not match</string>
+    <string name="account_error_user_id_format">User ID must be 3-20 letters, digits, or underscores</string>
     <string name="account_error_old_password_empty">Enter your current password</string>
     <string name="account_error_new_password_empty">Enter a new password</string>
     <string name="account_error_new_password_length">New password must be 6–64 characters</string>
@@ -384,6 +387,10 @@
     <string name="account_server_retry">Retry</string>
     <string name="account_server_recheck">Check again</string>
     <string name="account_server_address">Server address</string>
+    <string name="account_server_status_connected">Server connected</string>
+    <string name="account_server_status_disconnected">Server not connected</string>
+    <string name="account_server_status_checking">Checking server</string>
+    <string name="account_server_status_recheck_action">Check server again</string>
     <string name="account_settings_title">Settings</string>
     <string name="account_row_profile">My profile</string>
     <string name="account_row_profile_sub">Nickname, email and bio</string>
@@ -440,7 +447,7 @@
     <string name="social_cancel">Cancel</string>
     <string name="social_friends_title">Friends / New chat</string>
     <string name="social_search_title">Search users</string>
-    <string name="social_search_hint">Search nickname</string>
+    <string name="social_search_hint">Search nickname or user ID</string>
     <string name="social_search">Search</string>
     <string name="social_search_failed">Search failed: %1$s</string>
     <string name="social_search_no_result">No users found</string>
@@ -500,6 +507,9 @@
     <string name="account_row_admin">Admin</string>
     <string name="account_row_admin_sub">Server users and login logs</string>
     <string name="account_user_id">ID %1$d</string>
+    <string name="account_user_code">ID: %1$s</string>
+    <string name="account_user_numeric_suffix">· #%1$d</string>
+    <string name="account_user_numeric_id">#%1$d</string>
     <string name="account_nickname_empty_fallback">No nickname</string>
     <string name="account_nickname_label">Nickname</string>
     <string name="account_nickname_hint">1–30 characters</string>
@@ -602,4 +612,17 @@
     <string name="admin_version_error_code">versionCode must be a positive integer</string>
     <string name="admin_version_error_name">Enter a version name</string>
     <string name="admin_version_error_url">The download URL must start with http:// or https://</string>
+
+    <!-- Detailed place search (AMap POI + offline fallback) -->
+    <string name="place_search_hint">Search neighborhoods, buildings, schools, shops…</string>
+    <string name="place_search_prompt">Enter a neighborhood, school or building name</string>
+    <string name="place_search_recent">Recent searches</string>
+    <string name="place_search_choose">Use</string>
+    <string name="place_search_distance">%1$s away</string>
+    <string name="place_search_source_online">AMap</string>
+    <string name="place_search_source_offline">Offline city</string>
+    <string name="place_search_offline_note">Offline city result — may be less precise</string>
+    <string name="place_search_no_result">No place found. Try another keyword.</string>
+    <string name="place_search_error">Search failed. Check your connection and try again.</string>
+    <string name="place_search_retry">Retry</string>
 </resources>

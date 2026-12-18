@@ -45,7 +45,10 @@ interface SocialApi {
     /** POST /api/conversations/{id}/leave -> `{ok:true}`. */
     suspend fun leaveConversation(token: String, conversationId: Long)
 
-    /** GET /api/users/search?q= -> `{users:[{id,nickname}]}` (max 20, excludes self). */
+    /**
+     * GET /api/users/search?q= -> `{users:[{id,nickname,user_code}]}` (max 20, excludes self).
+     * The server matches nickname OR `user_code` OR exact numeric id.
+     */
     suspend fun searchUsers(token: String, q: String): List<UserDto>
 
     /** GET /api/friends/requests -> `{requests:[{id,from_id,from_nickname,created_at}]}`. */

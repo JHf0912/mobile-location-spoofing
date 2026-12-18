@@ -85,6 +85,12 @@ import com.snake.mobilespoofing.ui.chat.AiActionExecutor
 import com.snake.mobilespoofing.ui.chat.AiActionText
 import com.snake.mobilespoofing.ui.geo.RegionDirectory
 import com.snake.mobilespoofing.ui.geo.RegionHit
+import com.snake.mobilespoofing.ui.geo.AmapPlaceSearcher
+import com.snake.mobilespoofing.ui.geo.PlaceHit
+import com.snake.mobilespoofing.ui.geo.PlaceSearchOutcome
+import com.snake.mobilespoofing.ui.geo.PlaceSearchSource
+import com.snake.mobilespoofing.ui.geo.distanceMetersFrom
+import com.snake.mobilespoofing.ui.geo.regionHitToPlaceHit
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_NAME_MAX_LENGTH
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_AI
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_IMPORT
@@ -135,6 +141,9 @@ class MainViewModel @Inject constructor(
     /** Lazy offline place lookup over the bundled `regions/` assets. */
     private val regionDirectory = RegionDirectory(appContext.assets)
 
+    /** Online POI search through the AMap Search SDK; the offline directory is the fallback. */
+    private val amapPlaceSearcher = AmapPlaceSearcher(appContext)
+
     /** Local (SharedPreferences) store for the chat list's pinned / muted conversation ids. */
     private val socialPrefs = com.snake.mobilespoofing.ui.social.SocialPrefs(appContext)
 
@@ -184,17 +193,17 @@ class MainViewModel @Inject constructor(
         val wgs84 = CoordinateTransformer.toWgs84(GeoPoint(latitude, longitude, CoordType.GCJ02))
         updateEditorState { state ->
             when (state.mode) {
-                SimulationMode.STATIC -> state.copy(selectedPoint = wgs84, message = null)
+                SimulationMode.STATIC -> state.copy(selectedPoint = wgs84, message = null).clearedPlaceLabel()
                 SimulationMode.ROUTE -> state.copy(
                     routeWaypoints = state.appendedWaypoint(wgs84),
                     message = null,
-                )
+                ).clearedPlaceLabel()
             }
         }
     }
 
     fun onModeChanged(mode: SimulationMode) {
-        updateEditorState { it.copy(mode = mode, message = null) }
+        updateEditorState { it.copy(mode = mode, message = null).clearedPlaceLabel() }
     }
 
     /**
@@ -234,12 +243,12 @@ class MainViewModel @Inject constructor(
 
         updateEditorState { state ->
             when (state.mode) {
-                SimulationMode.STATIC -> state.copy(selectedPoint = point, message = null)
+                SimulationMode.STATIC -> state.copy(selectedPoint = point, message = null).clearedPlaceLabel()
                 SimulationMode.ROUTE -> when (val append = appendRouteWaypoint(state.routeWaypoints, point)) {
                     is RouteAppendResult.Appended -> state.copy(
                         routeWaypoints = append.waypoints,
                         message = null,
-                    )
+                    ).clearedPlaceLabel()
                     // The pre-check above already rejected a full route; keep the state unchanged
                     // if an editor change still races us here.
                     RouteAppendResult.Full -> state
@@ -285,11 +294,11 @@ class MainViewModel @Inject constructor(
         }
         updateEditorState { state ->
             when (state.mode) {
-                SimulationMode.STATIC -> state.copy(selectedPoint = point, message = null)
+                SimulationMode.STATIC -> state.copy(selectedPoint = point, message = null).clearedPlaceLabel()
                 SimulationMode.ROUTE -> {
                     val appended = appendRouteWaypoint(state.routeWaypoints, point)
                     if (appended is RouteAppendResult.Appended) {
-                        state.copy(routeWaypoints = appended.waypoints, message = null)
+                        state.copy(routeWaypoints = appended.waypoints, message = null).clearedPlaceLabel()
                     } else {
                         state
                     }
@@ -327,7 +336,7 @@ class MainViewModel @Inject constructor(
                 selectedPoint = null,
                 routeDwellSeconds = emptyList(),
                 message = appContext.getString(R.string.msg_route_loaded, sanitized.size),
-            )
+            ).clearedPlaceLabel()
         }
     }
 
@@ -350,6 +359,76 @@ class MainViewModel @Inject constructor(
         } catch (_: Exception) {
             emptyList()
         }
+
+    /**
+     * Detailed place search for the search screen: AMap POI search first, then the bundled
+     * city/district directory when the online call fails or returns nothing. Every hit gets a
+     * distance from the current selected point (when one exists) for display.
+     */
+    suspend fun searchPlaces(query: String, limit: Int = 20): PlaceSearchOutcome {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            return PlaceSearchOutcome(emptyList(), PlaceSearchSource.ONLINE)
+        }
+        val origin = _uiState.value.selectedPoint
+
+        val online = try {
+            amapPlaceSearcher.search(trimmed, limit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (online.isNotEmpty()) {
+            return PlaceSearchOutcome(
+                hits = online.map { it.withDistanceFrom(origin) },
+                source = PlaceSearchSource.ONLINE,
+            )
+        }
+
+        val offline = try {
+            regionDirectory.search(trimmed, limit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (offline.isNotEmpty()) {
+            return PlaceSearchOutcome(
+                hits = offline.map { regionHitToPlaceHit(it).withDistanceFrom(origin) },
+                source = PlaceSearchSource.OFFLINE,
+                message = appContext.getString(R.string.place_search_offline_note),
+            )
+        }
+        return PlaceSearchOutcome(
+            hits = emptyList(),
+            source = PlaceSearchSource.ONLINE,
+            message = appContext.getString(R.string.place_search_no_result),
+        )
+    }
+
+    /**
+     * Applies a search hit. Its GCJ02 coordinates go through the same [onMapPointSelected] path as
+     * a map tap (STATIC replaces the point, ROUTE appends a waypoint); only a static selection
+     * keeps the human label/address, since a route has many points.
+     */
+    fun selectPlace(hit: PlaceHit) {
+        onMapPointSelected(hit.lat, hit.lng)
+        if (_uiState.value.mode == SimulationMode.STATIC) {
+            val label = hit.name.trim().ifBlank { hit.address.trim() }
+            _uiState.update {
+                it.copy(
+                    selectedPointLabel = label.takeIf { value -> value.isNotEmpty() },
+                    selectedPointAddress = hit.address.trim().takeIf { value -> value.isNotEmpty() },
+                )
+            }
+        } else {
+            _uiState.update { it.copy(selectedPointLabel = null, selectedPointAddress = null) }
+        }
+    }
+
+    private fun PlaceHit.withDistanceFrom(origin: GeoPoint?): PlaceHit =
+        copy(distanceMeters = distanceMetersFrom(origin, this))
 
     fun onTravelSpeedChanged(speed: TravelSpeeds) {
         updateEditorState { it.copy(travelSpeed = speed) }
@@ -389,7 +468,7 @@ class MainViewModel @Inject constructor(
                 routeWaypoints = SAMPLE_ROUTE_POINTS,
                 routeDwellSeconds = emptyList(),
                 message = null,
-            )
+            ).clearedPlaceLabel()
         }
     }
 
@@ -401,7 +480,7 @@ class MainViewModel @Inject constructor(
                 // Keep stops aligned with the surviving waypoints; a stale trailing dwell would
                 // make the movement source reject the next start.
                 routeDwellSeconds = state.routeDwellSeconds.dropLast(1),
-            )
+            ).clearedPlaceLabel()
         }
     }
 
@@ -414,7 +493,7 @@ class MainViewModel @Inject constructor(
                 routeDwellSeconds = emptyList(),
                 routeSpeedMultiplier = 1.0,
                 message = null,
-            )
+            ).clearedPlaceLabel()
         }
     }
 
@@ -467,12 +546,12 @@ class MainViewModel @Inject constructor(
         val wgs84 = CoordinateTransformer.toWgs84(item.point)
         updateEditorState { state ->
             when (state.mode) {
-                SimulationMode.STATIC -> state.copy(selectedPoint = wgs84, message = null)
+                SimulationMode.STATIC -> state.copy(selectedPoint = wgs84, message = null).clearedPlaceLabel()
                 // In route mode a favorite is a waypoint, not a replacement for the whole route.
                 SimulationMode.ROUTE -> state.copy(
                     routeWaypoints = state.appendedWaypoint(wgs84),
                     message = null,
-                )
+                ).clearedPlaceLabel()
             }
         }
     }
@@ -534,7 +613,7 @@ class MainViewModel @Inject constructor(
                     R.string.msg_scenario_applied,
                     label.ifEmpty { appContext.getString(R.string.run_record_manual_scenario) },
                 ),
-            )
+            ).clearedPlaceLabel()
         }
     }
 
@@ -1298,13 +1377,19 @@ class MainViewModel @Inject constructor(
     /**
      * Registers a new account. The live `/api/register` returns a token immediately, so a
      * successful registration also signs the user in (`account.user` is set).
+     *
+     * [userCode] is the optional public user ID: blank lets the server assign `u%06d`.
      */
-    fun register(nickname: String, password: String) {
+    fun register(nickname: String, password: String, userCode: String = "") {
         if (_uiState.value.account.loading) return
         _uiState.update { it.copy(account = it.account.copy(loading = true, error = null)) }
         viewModelScope.launch {
             try {
-                val session = authRepository.register(nickname.trim(), password)
+                val session = authRepository.register(
+                    nickname.trim(),
+                    password,
+                    userCode.trim().ifBlank { null },
+                )
                 _uiState.update {
                     it.copy(
                         account = it.account.copy(
@@ -1474,7 +1559,7 @@ class MainViewModel @Inject constructor(
             val point = currentLocationSource.current() ?: return@launch
             val current = _uiState.value
             if (current.selectedPoint != null || current.routeWaypoints.isNotEmpty()) return@launch
-            updateEditorState { it.copy(selectedPoint = point, message = null) }
+            updateEditorState { it.copy(selectedPoint = point, message = null).clearedPlaceLabel() }
         }
     }
 
@@ -1671,7 +1756,7 @@ class MainViewModel @Inject constructor(
                 mode = SimulationMode.STATIC,
                 selectedPoint = GeoPoint(latitude, longitude, CoordType.WGS84),
                 message = null,
-            )
+            ).clearedPlaceLabel()
         }
     }
 
@@ -1684,7 +1769,7 @@ class MainViewModel @Inject constructor(
                 endBehavior = endBehavior ?: state.endBehavior,
                 routeDwellSeconds = emptyList(),
                 message = null,
-            )
+            ).clearedPlaceLabel()
         }
     }
 
@@ -1698,7 +1783,7 @@ class MainViewModel @Inject constructor(
                 mode = SimulationMode.ROUTE,
                 routeWaypoints = (appended as RouteAppendResult.Appended).waypoints,
                 message = null,
-            )
+            ).clearedPlaceLabel()
         }
         return true
     }
@@ -1706,7 +1791,7 @@ class MainViewModel @Inject constructor(
     suspend fun aiUseCurrentLocation(): Boolean {
         val point = currentLocationSource.current() ?: return false
         updateEditorState {
-            it.copy(mode = SimulationMode.STATIC, selectedPoint = point, message = null)
+            it.copy(mode = SimulationMode.STATIC, selectedPoint = point, message = null).clearedPlaceLabel()
         }
         return true
     }
@@ -2820,5 +2905,17 @@ class MainViewModel @Inject constructor(
         when (val append = appendRouteWaypoint(routeWaypoints, point)) {
             is RouteAppendResult.Appended -> append.waypoints
             RouteAppendResult.Full -> routeWaypoints
+        }
+
+    /**
+     * Drops a search-derived place label. Every selection path that does NOT come from the place
+     * search must call this, otherwise the hero card would keep showing 「碧桂园·凤凰城」 after the
+     * user picked a different point by tapping the map or typing coordinates.
+     */
+    private fun MainUiState.clearedPlaceLabel(): MainUiState =
+        if (selectedPointLabel == null && selectedPointAddress == null) {
+            this
+        } else {
+            copy(selectedPointLabel = null, selectedPointAddress = null)
         }
 }

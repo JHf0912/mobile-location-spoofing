@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.BuildConfig
 import com.snake.mobilespoofing.R
@@ -60,9 +62,10 @@ import com.snake.mobilespoofing.ui.theme.appColors
 /**
  * 「我的」 account tab.
  *
- * Not logged in: avatar placeholder + 登录 / 注册 buttons. Logged in: avatar initial, nickname
- * and user id. Then 我的数据 (scenario + run-record counts), the server connection status
- * (from GET /health), and the 管理入口 / 设置 / 关于 / 退出登录 rows.
+ * Not logged in: avatar placeholder + 登录 / 注册 buttons. Logged in: avatar initial with a
+ * small online/offline dot (from GET /health), nickname and user id. Then 我的数据 (scenario +
+ * run-record counts) and the 管理入口 / 设置 / 关于 / 退出登录 rows. The old standalone
+ * 服务器连接状态 card is gone; its status now lives on the avatar dot and in 设置.
  *
  * The live server has no profile-edit or password-change endpoint, so those rows are gone.
  */
@@ -112,13 +115,11 @@ fun MeScreen(
                     state = state,
                     onLogin = onLogin,
                     onRegister = onRegister,
+                    onRefreshHealth = onRefreshHealth,
                 )
             }
             item(key = "account-stats") {
                 AccountStats(scenarioCount = scenarioCount, runRecordCount = runRecordCount)
-            }
-            item(key = "server-status") {
-                ServerStatusCard(state = state, onRefreshHealth = onRefreshHealth)
             }
             item(key = "account-menu") {
                 AccountMenuCard(
@@ -215,6 +216,7 @@ private fun AccountHeaderCard(
     state: AccountUiState,
     onLogin: () -> Unit,
     onRegister: () -> Unit,
+    onRefreshHealth: () -> Unit,
 ) {
     val colors = MaterialTheme.appColors
     Surface(
@@ -275,7 +277,12 @@ private fun AccountHeaderCard(
                     }
                 }
             } else {
-                AccountProfileRow(user)
+                AccountProfileRow(
+                    user = user,
+                    serverConnected = state.serverConnected,
+                    serverChecking = state.serverChecking,
+                    onRefreshHealth = onRefreshHealth,
+                )
                 if (state.checking) {
                     Spacer(Modifier.height(AppSpacing.sm))
                     Text(
@@ -290,20 +297,60 @@ private fun AccountHeaderCard(
 }
 
 @Composable
-private fun AccountProfileRow(user: AuthUser) {
+private fun AccountProfileRow(
+    user: AuthUser,
+    serverConnected: Boolean?,
+    serverChecking: Boolean,
+    onRefreshHealth: () -> Unit,
+) {
     val colors = MaterialTheme.appColors
     val displayName = user.nickname.trim().ifBlank { stringResource(R.string.account_nickname_empty_fallback) }
+    val statusLabel = when {
+        serverChecking -> stringResource(R.string.account_server_status_checking)
+        serverConnected == true -> stringResource(R.string.account_server_status_connected)
+        serverConnected == false -> stringResource(R.string.account_server_status_disconnected)
+        else -> stringResource(R.string.account_server_status_checking)
+    }
+    // A check in flight is neither connected nor disconnected: keep the dot muted so it matches
+    // the "正在检测服务器" contentDescription below instead of showing a stale green/red.
+    val dotColor = when {
+        serverChecking -> colors.muted
+        serverConnected == true -> colors.statusOnline
+        serverConnected == false -> colors.danger
+        else -> colors.muted
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
                 .size(64.dp)
-                .background(colors.cyanSoft, CircleShape),
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.account_server_status_recheck_action),
+                    onClick = onRefreshHealth,
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = displayName.take(1).uppercase(),
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink,
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .background(colors.cyanSoft, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = displayName.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.ink,
+                )
+            }
+            // 12dp connection dot at the avatar's bottom-end: surface-coloured ring, coloured core.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(12.dp)
+                    .background(colors.surface, CircleShape)
+                    .padding(2.dp)
+                    .background(dotColor, CircleShape)
+                    .semantics { contentDescription = statusLabel },
             )
         }
         Spacer(Modifier.width(AppSpacing.md))
@@ -313,11 +360,36 @@ private fun AccountProfileRow(user: AuthUser) {
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.ink,
             )
-            Text(
-                text = stringResource(R.string.account_user_id, user.id),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.muted,
-            )
+            // Public ID first (e.g. "ID：u000006"), with the numeric primary key kept small
+            // beside it. Accounts that predate user_code only have the numeric id.
+            val userCode = user.userCode.trim()
+            if (userCode.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.account_user_code, userCode),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.width(AppSpacing.xs))
+                    Text(
+                        text = stringResource(R.string.account_user_numeric_suffix, user.id),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.account_user_id, user.id),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -361,78 +433,6 @@ private fun AccountStatCard(modifier: Modifier, value: String, label: String) {
         ) {
             Text(text = value, style = MaterialTheme.typography.headlineSmall, color = colors.ink)
             Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.muted)
-        }
-    }
-}
-
-@Composable
-private fun ServerStatusCard(state: AccountUiState, onRefreshHealth: () -> Unit) {
-    val colors = MaterialTheme.appColors
-    val host = accountServerHost(BuildConfig.API_BASE_URL)
-    val summary = when (state.serverConnected) {
-        true -> stringResource(R.string.account_server_connected, host)
-        false -> stringResource(
-            R.string.account_server_disconnected,
-            state.serverError ?: stringResource(R.string.account_server_unknown_error),
-        )
-        null -> if (state.serverChecking) {
-            stringResource(R.string.account_server_checking)
-        } else {
-            stringResource(R.string.account_server_not_checked)
-        }
-    }
-    val dotColor = when (state.serverConnected) {
-        true -> colors.accentCyan
-        false -> colors.danger
-        null -> colors.muted
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(AppRadius.card),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.hairline),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(AppSpacing.lg)) {
-            Text(
-                text = stringResource(R.string.account_server_status),
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.ink,
-            )
-            Spacer(Modifier.height(AppSpacing.sm))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(dotColor, CircleShape))
-                Spacer(Modifier.width(AppSpacing.sm))
-                Text(
-                    text = summary,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.ink,
-                )
-                if (state.serverChecking) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = colors.accentCyan,
-                    )
-                }
-            }
-            TextButton(
-                onClick = onRefreshHealth,
-                enabled = !state.serverChecking,
-                contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = 0.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (state.serverConnected == true) {
-                            R.string.account_server_recheck
-                        } else {
-                            R.string.account_server_retry
-                        },
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
         }
     }
 }
@@ -539,21 +539,6 @@ private fun AccountSettingsDialog(
                     text = BuildConfig.API_BASE_URL,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.ink,
-                )
-                Text(
-                    text = when (state.serverConnected) {
-                        true -> stringResource(
-                            R.string.account_server_connected,
-                            accountServerHost(BuildConfig.API_BASE_URL),
-                        )
-                        false -> stringResource(
-                            R.string.account_server_disconnected,
-                            state.serverError ?: stringResource(R.string.account_server_unknown_error),
-                        )
-                        null -> stringResource(R.string.account_server_not_checked)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
                 )
                 TextButton(onClick = onRefreshHealth, enabled = !state.serverChecking) {
                     Text(stringResource(R.string.account_server_recheck))

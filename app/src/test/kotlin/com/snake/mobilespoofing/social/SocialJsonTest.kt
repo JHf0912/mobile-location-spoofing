@@ -60,8 +60,8 @@ class SocialJsonTest {
     }
 
     @Test
-    fun `parseFriends reads the friend list`() {
-        val body = """{"friends":[{"id":2,"nickname":"bob"},{"id":3,"nickname":"carol"}]}"""
+    fun `parseFriends reads the friend list and ignores the extra user_code field`() {
+        val body = """{"friends":[{"id":2,"nickname":"bob","user_code":"u000002"},{"id":3,"nickname":"carol","user_code":"u000003"}]}"""
         assertEquals(
             listOf(FriendDto(2L, "bob"), FriendDto(3L, "carol")),
             SocialJson.parseFriends(body),
@@ -70,7 +70,7 @@ class SocialJsonTest {
 
     @Test
     fun `parseFriendRequests reads from_id and from_nickname`() {
-        val body = """{"requests":[{"id":8,"from_id":2,"from_nickname":"bob","created_at":1797524000}]}"""
+        val body = """{"requests":[{"id":8,"from_id":2,"from_nickname":"bob","created_at":1797524000,"user_code":"u000002"}]}"""
         assertEquals(
             listOf(FriendRequestDto(8L, 2L, "bob", 1797524000L)),
             SocialJson.parseFriendRequests(body),
@@ -84,12 +84,46 @@ class SocialJsonTest {
     }
 
     @Test
+    fun `parseUsers reads user_code and falls back to blank when it is absent`() {
+        val body = """
+            {"users":[
+              {"id":4,"nickname":"dave","user_code":"u000004"},
+              {"id":5,"nickname":"erin"},
+              {"id":6,"nickname":"frank","user_code":""}
+            ]}
+        """.trimIndent()
+
+        val users = SocialJson.parseUsers(body)
+
+        assertEquals(
+            listOf(
+                UserDto(4L, "dave", "u000004"),
+                UserDto(5L, "erin", ""),
+                UserDto(6L, "frank", ""),
+            ),
+            users,
+        )
+        assertEquals("u000004", users[0].userCode)
+        assertEquals("", users[1].userCode)
+        assertEquals("", users[2].userCode)
+        // Tolerate camelCase as a fallback, with snake_case taking precedence.
+        assertEquals(
+            "u000007",
+            SocialJson.parseUsers("""{"users":[{"id":7,"nickname":"grace","userCode":"u000007"}]}""").single().userCode,
+        )
+        assertEquals(
+            "u000007",
+            SocialJson.parseUsers("""{"users":[{"id":7,"nickname":"grace","user_code":"u000007","userCode":"u999999"}]}""").single().userCode,
+        )
+    }
+
+    @Test
     fun `parseMembers reads id nickname and role with a member default`() {
         val body = """
             {"conversation_id":5,"members":[
-              {"id":1,"nickname":"bob","role":"owner"},
-              {"id":2,"nickname":"carol","role":"admin"},
-              {"id":3,"nickname":"dave"}
+              {"id":1,"nickname":"bob","role":"owner","user_code":"u000001"},
+              {"id":2,"nickname":"carol","role":"admin","user_code":"u000002"},
+              {"id":3,"nickname":"dave","user_code":"u000003"}
             ]}
         """.trimIndent()
 

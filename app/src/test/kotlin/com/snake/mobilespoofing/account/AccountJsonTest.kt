@@ -19,6 +19,44 @@ class AccountJsonTest {
         assertEquals("tok_abc", session!!.token)
         assertEquals(7L, session.user.id)
         assertEquals("alice", session.user.nickname)
+        assertEquals("", session.user.userCode)
+    }
+
+    @Test
+    fun `parseSession reads user_code from the register and login shape`() {
+        val session = AccountJson.parseSession(
+            """{"token":"tok_abc","user":{"id":6,"nickname":"accept","user_code":"u000006"}}""",
+        )
+
+        assertEquals(AuthUser(6, "accept", "u000006"), session!!.user)
+        assertEquals("u000006", session.user.userCode)
+    }
+
+    @Test
+    fun `parseMe reads user_code from the me wrapper`() {
+        val user = AccountJson.parseMe(
+            """{"user":{"session_id":3,"user_id":7,"nickname":"alice","user_code":"u000007"}}""",
+        )
+
+        assertEquals(AuthUser(7, "alice", "u000007"), user)
+        assertEquals("u000007", user!!.userCode)
+    }
+
+    @Test
+    fun `user_code tolerates camelCase and defaults blank when missing`() {
+        assertEquals(
+            "u000009",
+            AccountJson.parseUser("""{"id":9,"nickname":"bob","userCode":"u000009"}""")!!.userCode,
+        )
+        assertEquals("", AccountJson.parseUser("""{"id":9,"nickname":"bob"}""")!!.userCode)
+        assertEquals("", AccountJson.parseUser("""{"id":9,"nickname":"bob","user_code":""}""")!!.userCode)
+        assertEquals("", AccountJson.parseUser("""{"id":9,"nickname":"bob","user_code":"   "}""")!!.userCode)
+        // snake_case wins when both spellings are present; camelCase is only a fallback.
+        assertEquals(
+            "u000009",
+            AccountJson.parseUser("""{"id":9,"user_code":"u000009","userCode":"u999999"}""")!!.userCode,
+        )
+        assertEquals("", AccountJson.parseMe("""{"user":{"id":9,"nickname":"bob"}}""")!!.userCode)
     }
 
     @Test
@@ -61,9 +99,10 @@ class AccountJsonTest {
 
     @Test
     fun `serializeUser round trips through parseUser`() {
-        val user = AuthUser(id = 3, nickname = "Carol")
+        val user = AuthUser(id = 3, nickname = "Carol", userCode = "u000003")
 
         assertEquals(user, AccountJson.parseUser(AccountJson.serializeUser(user)))
+        assertEquals("u000003", AccountJson.parseUser(AccountJson.serializeUser(user))!!.userCode)
     }
 
     @Test
@@ -72,8 +111,16 @@ class AccountJsonTest {
 
         assertEquals(1L, user!!.id)
         assertEquals("", user.nickname)
+        assertEquals("", user.userCode)
         assertNull(AccountJson.parseUser("not json"))
         assertNull(AccountJson.parseUser(null))
+    }
+
+    @Test
+    fun `a cached session written before user_code still parses with a blank user code`() {
+        val user = AccountJson.parseUser("""{"id":7,"nickname":"alice"}""")
+        assertEquals(AuthUser(id = 7, nickname = "alice"), user)
+        assertEquals("", user!!.userCode)
     }
 
     @Test

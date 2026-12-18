@@ -23,9 +23,12 @@ class AuthRepository @Inject constructor(
 
     suspend fun health(): ServerHealth = api.health()
 
-    /** Registers and signs the new user in: the server returns a token right away. */
-    suspend fun register(nickname: String, pass: String): AuthSession {
-        val session = api.register(nickname, pass)
+    /**
+     * Registers and signs the new user in: the server returns a token right away.
+     * [userCode] is the optional public ID; null/blank lets the server assign one.
+     */
+    suspend fun register(nickname: String, pass: String, userCode: String? = null): AuthSession {
+        val session = api.register(nickname, pass, userCode)
         sessionStore.save(session)
         return session
     }

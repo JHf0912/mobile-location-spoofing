@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.core.model.SessionState
@@ -118,6 +119,25 @@ fun StatusHero(
             color = if (session is SessionState.Error) colors.danger else colors.ink,
         )
         Spacer(Modifier.height(6.dp))
+
+        // A place picked from search keeps its human name/address above the raw coordinates, so
+        // the user recognises 「碧桂园·凤凰城」 instead of parsing lat/lng.
+        state.selectedPointLabel?.let { label ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.ink,
+            )
+            state.selectedPointAddress?.let { address ->
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = address,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+        }
 
         if (rememberMotionEnabled()) {
             AnimatedContent(

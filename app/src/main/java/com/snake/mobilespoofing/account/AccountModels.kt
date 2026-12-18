@@ -3,13 +3,16 @@ package com.snake.mobilespoofing.account
 /**
  * A user of the live auth server.
  *
- * `POST /api/register` and `POST /api/login` return `{token, user:{id, nickname}}`;
- * `GET /api/me` wraps `{user:{session_id, user_id, nickname}}`. The server exposes only the id
- * and the nickname (no email/bio/avatar), so those are the only fields here.
+ * `POST /api/register` and `POST /api/login` return `{token, user:{id, nickname, user_code}}`;
+ * `GET /api/me` wraps `{user:{session_id, user_id, nickname, user_code}}`. [userCode] is the
+ * public, human-friendly ID (e.g. `u000006`) that can be shared for friend search. Accounts
+ * created before the server introduced it (and old cached sessions) fall back to an empty
+ * string; the UI then shows the numeric [id] instead.
  */
 data class AuthUser(
     val id: Long,
     val nickname: String,
+    val userCode: String = "",
 )
 
 /** A logged-in session: the bearer token and the user it belongs to. */
@@ -28,7 +31,7 @@ data class ServerHealth(
  * A failed auth call.
  *
  * [status] is the HTTP status code the server answered with: 401 = bad credentials or an invalid
- * token, 409 = nickname already taken, 429 = too many login attempts. [message] is the server's
+ * token, 409 = nickname or user ID already taken, 429 = too many login attempts. [message] is the server's
  * `{"error":"..."}` text when it sent one. A status of
  * [com.snake.mobilespoofing.net.HttpJson.STATUS_NETWORK_ERROR] (0) means no HTTP response was
  * received at all (DNS, timeout, connection refused).

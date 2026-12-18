@@ -22,6 +22,11 @@ data class AppColors(
     val accentCyan: Color,
     val accentMint: Color,
     val onAccentMint: Color,
+    /**
+     * Green for the "server connected" status dot — [accentMint] is far too pale for it, and the
+     * value is kept dark enough to hold a 3:1 non-text contrast ratio on [surface].
+     */
+    val statusOnline: Color,
     val danger: Color,
     val dangerSoft: Color,
     val amberSoft: Color,
@@ -42,6 +47,9 @@ val LightAppColors = AppColors(
     accentCyan = Color(0xFF29C0D2),
     accentMint = Color(0xFFDFF5E9),
     onAccentMint = Color(0xFF14532D),
+    // Darker than a "bright" green on purpose: #16A34A is 3.30:1 on the white surface, while
+    // #22C55E was only 2.28:1, below the 3:1 non-text contrast minimum for the status dot.
+    statusOnline = Color(0xFF16A34A),
     danger = Color(0xFFC2413A),
     dangerSoft = Color(0xFFF7E4E2),
     amberSoft = Color(0xFFFFF4CC),
@@ -62,6 +70,7 @@ val DarkAppColors = AppColors(
     accentCyan = Color(0xFF29C0D2),
     accentMint = Color(0xFF173A2A),
     onAccentMint = Color(0xFFDFF5E9),
+    statusOnline = Color(0xFF34D399),
     danger = Color(0xFFE07A72),
     dangerSoft = Color(0xFF3B1F1D),
     amberSoft = Color(0xFF3A3014),

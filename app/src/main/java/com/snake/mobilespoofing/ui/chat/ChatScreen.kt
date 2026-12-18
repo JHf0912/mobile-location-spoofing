@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -102,7 +101,9 @@ fun ChatScreen(
     var showHistory by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
-        modifier = modifier.fillMaxSize().imePadding(),
+        // The IME inset is handled by AppTabShell (the shell pads for the keyboard and hides the
+        // bottom tabs); padding here as well would push the composer one nav-bar height too high.
+        modifier = modifier.fillMaxSize(),
         containerColor = colors.background,
         topBar = {
             ChatTopBar(

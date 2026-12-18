@@ -12,10 +12,14 @@ import org.json.JSONObject
  */
 object AccountJson {
 
-    /** `{"id":1,"nickname":"alice"}` — the `user` object of register / login responses. */
+    /**
+     * `{"id":1,"nickname":"alice","user_code":"u000001"}` — the `user` object of register /
+     * login responses. `user_code` is optional on the wire (older server / cached sessions).
+     */
     fun parseUser(json: JSONObject): AuthUser = AuthUser(
         id = json.longOrZero("id"),
         nickname = json.stringOrEmpty("nickname"),
+        userCode = userCodeOf(json),
     )
 
     fun parseUser(text: String?): AuthUser? =
@@ -23,7 +27,7 @@ object AccountJson {
         else runCatching { parseUser(JSONObject(text)) }.getOrNull()
 
     /**
-     * `GET /api/me` -> `{"user":{"session_id":3,"user_id":7,"nickname":"alice"}}`.
+     * `GET /api/me` -> `{"user":{"session_id":3,"user_id":7,"nickname":"alice","user_code":"u000007"}}`.
      *
      * The me shape calls the user id `user_id` (and also carries a `session_id` we do not use);
      * the login/register shape calls it `id`. Tolerate both.
@@ -31,7 +35,7 @@ object AccountJson {
     fun parseMe(json: JSONObject): AuthUser {
         val user = json.optJSONObject("user") ?: json
         val id = if (user.has("user_id")) user.longOrZero("user_id") else user.longOrZero("id")
-        return AuthUser(id = id, nickname = user.stringOrEmpty("nickname"))
+        return AuthUser(id = id, nickname = user.stringOrEmpty("nickname"), userCode = userCodeOf(user))
     }
 
     fun parseMe(text: String?): AuthUser? =
@@ -75,5 +79,13 @@ object AccountJson {
     fun serializeUser(user: AuthUser): String = JSONObject().apply {
         put("id", user.id)
         put("nickname", user.nickname)
+        put("user_code", user.userCode)
     }.toString()
+
+    /**
+     * The public user ID: `user_code` on the wire, tolerating a camelCase `userCode` fallback
+     * and defaulting to "" when the field is missing or blank.
+     */
+    private fun userCodeOf(json: JSONObject): String =
+        json.stringOrEmpty("user_code").ifBlank { json.stringOrEmpty("userCode") }.trim()
 }

@@ -8,7 +8,7 @@ import javax.inject.Singleton
 /**
  * Persists the logged-in session in a private SharedPreferences file named `auth_session`.
  *
- * Only the token and the user JSON (`id`, `nickname`) are stored. No password is ever written:
+ * Only the token and the user JSON (`id`, `nickname`, `user_code`) are stored. No password is ever written:
  * the screens never pass it here and [AuthSession] has no field for it. The old `expires_at` key
  * is removed on write/clear because the live server does not return an expiry.
  */

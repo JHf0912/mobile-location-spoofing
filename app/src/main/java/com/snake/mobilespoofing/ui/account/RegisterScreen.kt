@@ -42,7 +42,7 @@ import com.snake.mobilespoofing.ui.theme.AppSpacing
 import com.snake.mobilespoofing.ui.theme.appColors
 
 /**
- * 注册: 昵称 (1–30 字) + password (至少 6 位) + 确认密码.
+ * 注册: 昵称 (1–30 字) + 用户 ID（可选）+ password (至少 6 位) + 确认密码.
  *
  * The form is validated locally first ([AccountValidation.registrationError]); only a valid form
  * calls [onRegister]. The live server signs the new user in immediately (the register response
@@ -52,7 +52,7 @@ import com.snake.mobilespoofing.ui.theme.appColors
 fun RegisterScreen(
     state: AccountUiState,
     onBack: () -> Unit,
-    onRegister: (nickname: String, pass: String) -> Unit,
+    onRegister: (nickname: String, pass: String, userId: String) -> Unit,
     onRegistered: () -> Unit,
     onGoLogin: () -> Unit,
     onClearError: () -> Unit,
@@ -62,6 +62,7 @@ fun RegisterScreen(
     var nickname by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var confirmPassword by rememberSaveable { mutableStateOf("") }
+    var userId by rememberSaveable { mutableStateOf("") }
     var fieldError by remember { mutableStateOf<AccountFieldError?>(null) }
 
     LaunchedEffect(state.user?.id) {
@@ -95,6 +96,21 @@ fun RegisterScreen(
                 singleLine = true,
                 label = { Text(stringResource(R.string.account_nickname_label)) },
                 supportingText = { Text(stringResource(R.string.account_nickname_hint)) },
+                shape = RoundedCornerShape(AppRadius.control),
+            )
+
+            OutlinedTextField(
+                value = userId,
+                onValueChange = {
+                    userId = it
+                    fieldError = null
+                    onClearError()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(stringResource(R.string.account_register_user_id)) },
+                supportingText = { Text(stringResource(R.string.account_user_id_hint)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 shape = RoundedCornerShape(AppRadius.control),
             )
 
@@ -136,10 +152,10 @@ fun RegisterScreen(
 
             Button(
                 onClick = {
-                    val error = AccountValidation.registrationError(nickname, password, confirmPassword)
+                    val error = AccountValidation.registrationError(nickname, password, confirmPassword, userId)
                     fieldError = error
                     if (error == null) {
-                        onRegister(nickname.trim(), password)
+                        onRegister(nickname.trim(), password, userId.trim())
                     }
                 },
                 enabled = !state.loading,

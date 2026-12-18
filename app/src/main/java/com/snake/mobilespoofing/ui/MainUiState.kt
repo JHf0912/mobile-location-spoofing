@@ -71,6 +71,13 @@ data class MainUiState(
     val currentTab: AppTab = AppTab.AI,
     /** Current secondary page shown above the shell. */
     val currentScreen: AppScreen = AppScreen.HOME,
+    /**
+     * Display name of a place picked from the online/offline place search, e.g. 「碧桂园·凤凰城」.
+     * Null for points that did not come from a search (map tap, typed coordinates, scenario, …).
+     */
+    val selectedPointLabel: String? = null,
+    /** Full address of the picked place, shown under [selectedPointLabel]; null when unknown. */
+    val selectedPointAddress: String? = null,
 ) {
     val canStart: Boolean
         get() = when (mode) {

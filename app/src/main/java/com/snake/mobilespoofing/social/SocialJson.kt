@@ -82,6 +82,8 @@ object SocialJson {
     fun parseUser(json: JSONObject): UserDto = UserDto(
         id = json.longOrZero("id"),
         nickname = json.stringOrEmpty("nickname"),
+        // `user_code` on the wire; tolerate camelCase and default to "" when absent/blank.
+        userCode = json.stringOrEmpty("user_code").ifBlank { json.stringOrEmpty("userCode") }.trim(),
     )
 
     fun parseUsers(body: String?): List<UserDto> =

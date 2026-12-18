@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.ui.MainUiState
@@ -127,7 +128,28 @@ fun FriendsScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.md, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(user.nickname, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+                        // Nickname on top, public ID below. Weighted column + ellipsis keeps the
+                        // two trailing action buttons on-screen even for long names.
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = user.nickname,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (user.userCode.isNotBlank()) {
+                                    stringResource(R.string.account_user_code, user.userCode)
+                                } else {
+                                    stringResource(R.string.account_user_numeric_id, user.id)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         TextButton(onClick = { onSendFriendRequest(user.nickname) }) {
                             Text(stringResource(R.string.social_add_friend))
                         }

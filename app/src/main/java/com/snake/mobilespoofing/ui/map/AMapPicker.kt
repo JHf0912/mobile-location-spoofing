@@ -1,8 +1,5 @@
 package com.snake.mobilespoofing.ui.map
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -11,19 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,10 +45,7 @@ import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.core.geo.CoordinateTransformer
 import com.snake.mobilespoofing.core.model.CoordType
 import com.snake.mobilespoofing.core.model.GeoPoint
-import com.snake.mobilespoofing.ui.theme.AppRadius
 import com.snake.mobilespoofing.ui.theme.appColors
-
-private const val AMAP_PRIVACY_URL = "https://lbs.amap.com/pages/privacy/"
 
 /**
  * AMap renders GCJ02, so every position is converted on the way in and on the way out.
@@ -113,57 +102,6 @@ fun AMapPicker(
         onPreviewClick = onPreviewClick,
         modifier = modifier,
     )
-}
-
-@Composable
-private fun AMapConsent(
-    modifier: Modifier,
-    onAgree: () -> Unit,
-) {
-    val context = LocalContext.current
-    val colors = MaterialTheme.appColors
-
-    Surface(
-        modifier = modifier.padding(12.dp),
-        shape = RoundedCornerShape(AppRadius.card),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.hairline),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.map_consent_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.ink,
-            )
-            Text(
-                text = stringResource(R.string.map_consent_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.muted,
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(onClick = onAgree) {
-                    Text(stringResource(R.string.map_consent_agree))
-                }
-                TextButton(
-                    onClick = {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AMAP_PRIVACY_URL)))
-                        } catch (_: ActivityNotFoundException) {
-                            // No browser; the consent text above is still shown.
-                        }
-                    },
-                ) {
-                    Text(stringResource(R.string.map_consent_policy))
-                }
-            }
-        }
-    }
 }
 
 @Composable

@@ -106,19 +106,30 @@ class HttpSocialApiTest {
     }
 
     @Test
-    fun `searchUsers url-encodes the q parameter`() = runBlocking {
-        var rawQuery = ""
+    fun `searchUsers url-encodes the q parameter and parses user_code`() = runBlocking {
+        val rawQueries = mutableListOf<String>()
+        val paths = mutableListOf<String>()
         server.createContext("/api/users/search") { ex ->
-            rawQuery = ex.requestURI.rawQuery.orEmpty()
-            respond(ex, 200, """{"users":[{"id":4,"nickname":"小明"}]}""")
+            paths += ex.requestURI.path
+            rawQueries += ex.requestURI.rawQuery.orEmpty()
+            respond(
+                ex,
+                200,
+                """{"users":[{"id":4,"nickname":"小明","user_code":"u000004"}]}""",
+            )
         }
 
         val users = api.searchUsers("tok", "小明")
+        val byUserCode = api.searchUsers("tok", "u000004")
 
-        assertEquals(listOf(UserDto(4L, "小明")), users)
-        val encoded = rawQuery.removePrefix("q=")
+        assertEquals(listOf(UserDto(4L, "小明", "u000004")), users)
+        assertEquals("u000004", users.single().userCode)
+        assertEquals(listOf(UserDto(4L, "小明", "u000004")), byUserCode)
+        assertEquals(listOf("/api/users/search", "/api/users/search"), paths)
+        val encoded = rawQueries[0].removePrefix("q=")
         assertEquals("小明", URLDecoder.decode(encoded, "UTF-8"))
-        assertTrue(rawQuery.startsWith("q="))
+        assertTrue(rawQueries[0].startsWith("q="))
+        assertEquals("q=u000004", rawQueries[1])
     }
 
     @Test
@@ -144,7 +155,7 @@ class HttpSocialApiTest {
             respond(
                 ex,
                 200,
-                """{"conversation_id":9,"members":[{"id":1,"nickname":"bob","role":"owner"}]}""",
+                """{"conversation_id":9,"members":[{"id":1,"nickname":"bob","role":"owner","user_code":"u000001"}]}""",
             )
         }
 

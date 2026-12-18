@@ -14,6 +14,7 @@ internal fun accountFieldErrorText(error: AccountFieldError): String = stringRes
         AccountFieldError.PASSWORD_EMPTY -> R.string.account_error_password_empty
         AccountFieldError.PASSWORD_LENGTH -> R.string.account_error_password_length
         AccountFieldError.CONFIRM_MISMATCH -> R.string.account_error_confirm_mismatch
+        AccountFieldError.USER_ID_FORMAT -> R.string.account_error_user_id_format
     },
 )
 

@@ -52,10 +52,16 @@ data class FriendRequestDto(
     val createdAt: Long,
 )
 
-/** One row of `GET /api/users/search`. */
+/**
+ * One row of `GET /api/users/search`.
+ *
+ * [userCode] is the public, human-friendly ID (`user_code`, e.g. `u000007`); it is blank when an
+ * older server omits it, in which case the UI falls back to the numeric [id].
+ */
 data class UserDto(
     val id: Long,
     val nickname: String,
+    val userCode: String = "",
 )
 
 /**
