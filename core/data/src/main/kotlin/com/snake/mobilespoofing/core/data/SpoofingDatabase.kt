@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ChatConversationEntity::class,
         ChatMessageEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class SpoofingDatabase : RoomDatabase() {
@@ -95,12 +95,32 @@ abstract class SpoofingDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Extends the two pre-existing tables in place for the borrowed features: a per-scenario
+         * speed multiplier / stops JSON on `scenarios`, and an optional group name on
+         * `favorite_locations`. The column definitions mirror Room's expected v4 schema
+         * (`4.json`) exactly; old rows keep their data and pick up the defaults (1.0, NULL, '').
+         */
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `scenarios` ADD COLUMN `speed_multiplier` REAL NOT NULL DEFAULT 1.0",
+                )
+                db.execSQL(
+                    "ALTER TABLE `scenarios` ADD COLUMN `stops_json` TEXT",
+                )
+                db.execSQL(
+                    "ALTER TABLE `favorite_locations` ADD COLUMN `group_name` TEXT NOT NULL DEFAULT ''",
+                )
+            }
+        }
+
         fun create(context: Context): SpoofingDatabase {
             return Room.databaseBuilder(
                 context,
                 SpoofingDatabase::class.java,
                 "spoofing.db",
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         }
     }
 }

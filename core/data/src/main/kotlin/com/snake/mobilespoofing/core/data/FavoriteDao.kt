@@ -18,4 +18,7 @@ interface FavoriteDao {
 
     @Query("DELETE FROM favorite_locations WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("UPDATE favorite_locations SET group_name = :groupName WHERE id = :id")
+    suspend fun setGroup(id: Long, groupName: String)
 }

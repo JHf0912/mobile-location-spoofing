@@ -117,8 +117,10 @@ android {
 
     defaultConfig {
         applicationId = "com.snake.mobilespoofing"
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // NOTE: do NOT add an applicationIdSuffix to the debug build type. The AMap key is
         // registered against the package name (and the signing certificate's SHA-1), so a
@@ -187,4 +189,9 @@ dependencies {
     testImplementation(libs.turbine)
     // JVM implementation of org.json for local unit tests (Android provides org.json at runtime).
     testImplementation(libs.org.json)
+
+    androidTestImplementation(project(":core:geo"))
+    androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }

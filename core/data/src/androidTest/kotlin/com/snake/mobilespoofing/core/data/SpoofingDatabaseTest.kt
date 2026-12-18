@@ -159,6 +159,8 @@ class SpoofingDatabaseTest {
         assertEquals("", loaded.note)
         assertNull(loaded.speedName)
         assertNull(loaded.endBehavior)
+        assertEquals(1.0, loaded.speedMultiplier, 0.0)
+        assertNull(loaded.stopsJson)
 
         dao.update(loaded.copy(name = "renamed", updatedAt = 300L))
         assertEquals("renamed", dao.getById(firstId)?.name)
@@ -453,6 +455,139 @@ class SpoofingDatabaseTest {
             chatDao.deleteConversation(conversationId)
             assertTrue(chatDao.observeMessages(conversationId).first().isEmpty())
             assertTrue(chatDao.observeConversations().first().isEmpty())
+        } finally {
+            migrated.close()
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    /**
+     * Builds a real version-3 SQLite file by hand (the exact 3.json schema: all five v3 tables,
+     * the chat index/FK and its identity hash) and opens it through [SpoofingDatabase.create],
+     * which must run [SpoofingDatabase.MIGRATION_3_4]. Room validates the resulting schema
+     * itself, so this also proves the migration SQL matches the entities.
+     */
+    @Test
+    fun migration3To4KeepsRowsAndAppliesDefaults() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(DATABASE_NAME)
+
+        val v3 = context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null)
+        try {
+            v3.execSQL(
+                "CREATE TABLE IF NOT EXISTS `favorite_locations` (`id` INTEGER PRIMARY KEY " +
+                    "AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `latitude` REAL NOT NULL, " +
+                    "`longitude` REAL NOT NULL, `coordType` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+            )
+            v3.execSQL(
+                "CREATE TABLE IF NOT EXISTS `scenarios` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, `mode` TEXT NOT NULL, `waypoints_json` TEXT NOT NULL, " +
+                    "`speed_name` TEXT, `end_behavior` TEXT, `source` TEXT NOT NULL, `note` TEXT NOT NULL, " +
+                    "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL)",
+            )
+            v3.execSQL(
+                "CREATE TABLE IF NOT EXISTS `run_records` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`scenario_name` TEXT NOT NULL, `mode` TEXT NOT NULL, `started_at` INTEGER NOT NULL, " +
+                    "`ended_at` INTEGER NOT NULL, `duration_ms` INTEGER NOT NULL, `outcome` TEXT NOT NULL, " +
+                    "`note` TEXT NOT NULL)",
+            )
+            v3.execSQL(
+                "CREATE TABLE IF NOT EXISTS `chat_conversations` (`id` INTEGER PRIMARY KEY " +
+                    "AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `created_at` INTEGER NOT NULL, " +
+                    "`updated_at` INTEGER NOT NULL)",
+            )
+            v3.execSQL(
+                "CREATE TABLE IF NOT EXISTS `chat_messages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT " +
+                    "NOT NULL, `conversation_id` INTEGER NOT NULL, `role` TEXT NOT NULL, " +
+                    "`content` TEXT NOT NULL, `kind` TEXT NOT NULL, `created_at` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`conversation_id`) REFERENCES `chat_conversations`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            v3.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_chat_messages_conversation_id` " +
+                    "ON `chat_messages` (`conversation_id`)",
+            )
+            v3.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+            v3.execSQL(
+                "INSERT OR REPLACE INTO room_master_table (id,identity_hash) " +
+                    "VALUES(42, '647caabe63c677615ed50ba1ce0cd269')",
+            )
+            v3.execSQL(
+                "INSERT INTO favorite_locations (name, latitude, longitude, coordType, createdAt) " +
+                    "VALUES ('survivor favorite', 39.9042, 116.4074, 'WGS84', 1)",
+            )
+            v3.execSQL(
+                "INSERT INTO scenarios (name, mode, waypoints_json, source, note, created_at, updated_at) " +
+                    "VALUES ('survivor scenario', 'STATIC', '[[32.4698,119.9402]]', 'MANUAL', '', 1, 1)",
+            )
+            v3.execSQL(
+                "INSERT INTO run_records (scenario_name, mode, started_at, ended_at, duration_ms, outcome, note) " +
+                    "VALUES ('survivor scenario', 'STATIC', 1, 2, 3, 'STOPPED', '')",
+            )
+            v3.execSQL(
+                "INSERT INTO chat_conversations (id, title, created_at, updated_at) " +
+                    "VALUES (1, 'survivor chat', 1, 1)",
+            )
+            v3.execSQL(
+                "INSERT INTO chat_messages (conversation_id, role, content, kind, created_at) " +
+                    "VALUES (1, 'USER', 'hello', 'TEXT', 1)",
+            )
+            v3.version = 3
+        } finally {
+            v3.close()
+        }
+
+        val migrated = SpoofingDatabase.create(context)
+        try {
+            // Old favorites survive and pick up the empty default group.
+            val favorites = migrated.favoriteDao().observeAll().first()
+            assertEquals(listOf("survivor favorite"), favorites.map { it.name })
+            assertEquals(39.9042, favorites.single().latitude, 0.0)
+            assertEquals("", favorites.single().groupName)
+
+            // Old scenarios survive and pick up multiplier 1.0 and no stops.
+            val scenarios = migrated.scenarioDao().observeAll().first()
+            assertEquals(listOf("survivor scenario"), scenarios.map { it.name })
+            val survivor = scenarios.single()
+            assertEquals(1.0, survivor.speedMultiplier, 0.0)
+            assertNull(survivor.stopsJson)
+            assertEquals("STATIC", survivor.mode)
+            assertEquals("[[32.4698,119.9402]]", survivor.waypointsJson)
+
+            // The untouched run-record and chat tables keep their rows too.
+            assertEquals(1, migrated.runRecordDao().observeAll().first().size)
+            val chatDao = migrated.chatDao()
+            assertEquals("survivor chat", chatDao.observeConversations().first().single().title)
+            assertEquals("hello", chatDao.observeMessages(1L).first().single().content)
+
+            // The new columns are readable and writable after the migration.
+            val scenarioDao = migrated.scenarioDao()
+            scenarioDao.update(survivor.copy(speedMultiplier = 1.5, stopsJson = "[0.0,5.0,0.0]"))
+            val updatedScenario = scenarioDao.getById(survivor.id)!!
+            assertEquals(1.5, updatedScenario.speedMultiplier, 0.0)
+            assertEquals("[0.0,5.0,0.0]", updatedScenario.stopsJson)
+
+            val repository = FavoriteRepository(migrated.favoriteDao())
+            repository.setGroup(favorites.single().id, "work")
+            assertEquals("work", repository.observeAll().first().single().groupName)
+
+            repository.save("grouped favorite", GeoPoint(31.2304, 121.4737, CoordType.WGS84), groupName = "home")
+            val grouped = migrated.favoriteDao().observeAll().first().single { it.name == "grouped favorite" }
+            assertEquals("home", grouped.groupName)
+
+            val scenarioId = scenarioDao.insert(
+                ScenarioEntity(
+                    name = "new scenario",
+                    mode = "ROUTE",
+                    waypointsJson = "[[31.2304,121.4737]]",
+                    speedMultiplier = 2.0,
+                    stopsJson = "[0,5,0]",
+                ),
+            )
+            assertTrue(scenarioId > 0)
+            val inserted = scenarioDao.getById(scenarioId)!!
+            assertEquals(2.0, inserted.speedMultiplier, 0.0)
+            assertEquals("[0,5,0]", inserted.stopsJson)
         } finally {
             migrated.close()
             context.deleteDatabase(DATABASE_NAME)

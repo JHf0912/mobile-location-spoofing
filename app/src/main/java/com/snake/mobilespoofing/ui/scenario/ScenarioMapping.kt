@@ -13,6 +13,7 @@ const val SCENARIO_NAME_MAX_LENGTH = 40
 /** Values stored on `ScenarioEntity.source`. */
 const val SCENARIO_SOURCE_MANUAL = "MANUAL"
 const val SCENARIO_SOURCE_AI = "AI"
+const val SCENARIO_SOURCE_IMPORT = "IMPORT"
 
 /** The editor fields a scenario row supplies. */
 internal data class ScenarioEditorValues(
@@ -21,6 +22,10 @@ internal data class ScenarioEditorValues(
     val routeWaypoints: List<GeoPoint>,
     val travelSpeed: TravelSpeeds,
     val endBehavior: EndBehavior,
+    /** Playback multiplier carried by the row; 1.0 for rows saved before the feature existed. */
+    val speedMultiplier: Double = 1.0,
+    /** Per-waypoint dwell carried by the row, trimmed to the waypoint count. */
+    val dwellSeconds: List<Double> = emptyList(),
 )
 
 /**
@@ -36,9 +41,13 @@ internal fun scenarioEditorValues(
     points: List<GeoPoint>,
     speedName: String?,
     endBehaviorName: String?,
+    speedMultiplier: Double = 1.0,
+    dwellSeconds: List<Double> = emptyList(),
 ): ScenarioEditorValues? {
     val speed = travelSpeedOrDefault(speedName)
     val endBehavior = endBehaviorOrDefault(endBehaviorName)
+    // Guard against a corrupt/legacy row: the movement source only accepts (0, 5].
+    val multiplier = speedMultiplier.takeIf { it.isFinite() && it > 0.0 && it <= 5.0 } ?: 1.0
     return when (modeName) {
         SimulationMode.STATIC.name -> points.firstOrNull()?.let { point ->
             ScenarioEditorValues(
@@ -47,18 +56,23 @@ internal fun scenarioEditorValues(
                 routeWaypoints = emptyList(),
                 travelSpeed = speed,
                 endBehavior = endBehavior,
+                speedMultiplier = multiplier,
+                dwellSeconds = emptyList(),
             )
         }
 
         SimulationMode.ROUTE.name -> if (points.isEmpty()) {
             null
         } else {
+            val cappedPoints = points.take(EditorSnapshot.MAX_ROUTE_WAYPOINTS)
             ScenarioEditorValues(
                 mode = SimulationMode.ROUTE,
                 selectedPoint = null,
-                routeWaypoints = points.take(EditorSnapshot.MAX_ROUTE_WAYPOINTS),
+                routeWaypoints = cappedPoints,
                 travelSpeed = speed,
                 endBehavior = endBehavior,
+                speedMultiplier = multiplier,
+                dwellSeconds = dwellSeconds.take(cappedPoints.size),
             )
         }
 

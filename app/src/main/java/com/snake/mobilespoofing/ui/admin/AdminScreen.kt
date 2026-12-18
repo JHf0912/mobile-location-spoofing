@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +64,8 @@ fun AdminScreen(
     onSetBlocked: (userId: Long, block: Boolean) -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
+    onLoadAppVersion: () -> Unit = {},
+    onPublishVersion: (String, String, String, String, Boolean) -> Unit = { _, _, _, _, _ -> },
 ) {
     if (uiState.admin.authenticated) {
         AdminDashboardScreen(
@@ -69,6 +73,8 @@ fun AdminScreen(
             onRefresh = onRefresh,
             onSetBlocked = onSetBlocked,
             onExit = onExit,
+            onLoadAppVersion = onLoadAppVersion,
+            onPublishVersion = onPublishVersion,
             modifier = modifier,
         )
     } else {
@@ -141,6 +147,8 @@ private fun AdminDashboardScreen(
     onRefresh: () -> Unit,
     onSetBlocked: (userId: Long, block: Boolean) -> Unit,
     onExit: () -> Unit,
+    onLoadAppVersion: () -> Unit,
+    onPublishVersion: (String, String, String, String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.appColors
@@ -152,6 +160,7 @@ private fun AdminDashboardScreen(
             onRefresh()
         }
     }
+    LaunchedEffect(Unit) { onLoadAppVersion() }
 
     Column(modifier.fillMaxSize()) {
         ScreenTopBar(
@@ -187,6 +196,9 @@ private fun AdminDashboardScreen(
                         value = stats?.loginsToday?.toString() ?: "—",
                     )
                 }
+            }
+            item(key = "version-management") {
+                AdminVersionSection(state = state, onPublish = onPublishVersion)
             }
             if (state.error != null) {
                 item(key = "refresh-error") {
@@ -351,5 +363,150 @@ private fun AdminLoginRow(log: AdminLoginLogDto) {
             style = MaterialTheme.typography.labelSmall,
             color = colors.muted,
         )
+    }
+}
+
+@Composable
+private fun AdminVersionSection(
+    state: AdminUiState,
+    onPublish: (String, String, String, String, Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.appColors
+    var versionCode by rememberSaveable { mutableStateOf("") }
+    var versionName by rememberSaveable { mutableStateOf("") }
+    var downloadUrl by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
+    var mandatory by rememberSaveable { mutableStateOf(false) }
+    val latest = state.appVersion?.latest
+    val history = state.appVersion?.history.orEmpty()
+
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+        Text(
+            text = stringResource(R.string.admin_version_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.ink,
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(AppRadius.control),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.hairline),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(AppSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (latest == null) {
+                    Text(
+                        text = stringResource(R.string.admin_version_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.admin_version_current, latest.versionName, latest.versionCode),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.ink,
+                    )
+                    Text(
+                        text = stringResource(R.string.admin_version_download, latest.downloadUrl),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
+                    )
+                    if (latest.notes.isNotBlank()) {
+                        Text(
+                            text = stringResource(R.string.admin_version_notes, latest.notes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.muted,
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            if (latest.mandatory) R.string.admin_version_mandatory else R.string.admin_version_optional,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (latest.mandatory) colors.danger else colors.muted,
+                    )
+                }
+            }
+        }
+        if (history.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.admin_version_history_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.muted,
+            )
+            history.forEach { item ->
+                val suffix = if (item.mandatory) " · " + stringResource(R.string.admin_version_mandatory) else ""
+                Text(
+                    text = stringResource(R.string.admin_version_history_item, item.versionName, item.versionCode) + suffix,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.muted,
+                )
+            }
+        }
+        OutlinedTextField(
+            value = versionCode,
+            onValueChange = { versionCode = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(stringResource(R.string.admin_version_code_label)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            shape = RoundedCornerShape(AppRadius.control),
+        )
+        OutlinedTextField(
+            value = versionName,
+            onValueChange = { versionName = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(stringResource(R.string.admin_version_name_label)) },
+            shape = RoundedCornerShape(AppRadius.control),
+        )
+        OutlinedTextField(
+            value = downloadUrl,
+            onValueChange = { downloadUrl = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(stringResource(R.string.admin_version_url_label)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            shape = RoundedCornerShape(AppRadius.control),
+        )
+        OutlinedTextField(
+            value = notes,
+            onValueChange = { notes = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.admin_version_notes_label)) },
+            shape = RoundedCornerShape(AppRadius.control),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = mandatory, onCheckedChange = { mandatory = it })
+            Text(
+                text = stringResource(R.string.admin_version_mandatory_label),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.ink,
+            )
+        }
+        Button(
+            onClick = { onPublish(versionCode, versionName, downloadUrl, notes, mandatory) },
+            enabled = !state.versionPublishing,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(AppRadius.control),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+            ),
+        ) {
+            if (state.versionPublishing) {
+                CircularProgressIndicator(strokeWidth = 2.dp, color = colors.accentCyan)
+            } else {
+                Text(stringResource(R.string.admin_version_publish), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        state.versionError?.let { error ->
+            Text(text = error, style = MaterialTheme.typography.bodySmall, color = colors.danger)
+        }
+        state.versionMessage?.let { message ->
+            Text(text = message, style = MaterialTheme.typography.bodySmall, color = colors.accentCyan)
+        }
     }
 }

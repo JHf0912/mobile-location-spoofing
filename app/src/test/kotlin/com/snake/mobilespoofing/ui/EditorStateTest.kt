@@ -41,6 +41,28 @@ class EditorStateTest {
     }
 
     @Test
+    fun `round trips the playback multiplier and per-waypoint stops`() {
+        val snapshot = EditorSnapshot(
+            mode = SimulationMode.ROUTE,
+            routeWaypoints = listOf(beijing, shanghai),
+            routeSpeedMultiplier = 2.5,
+            routeDwellSeconds = listOf(4.0, 0.0),
+        )
+        val handle = SavedStateHandle()
+
+        snapshot.writeTo(handle)
+
+        assertEquals(snapshot, readEditorSnapshot(handle))
+    }
+
+    @Test
+    fun `an out-of-range saved multiplier degrades to one`() {
+        val handle = SavedStateHandle(mapOf(EditorStateKeys.SPEED_MULTIPLIER to 42.0))
+
+        assertEquals(1.0, readEditorSnapshot(handle).routeSpeedMultiplier, 0.0)
+    }
+
+    @Test
     fun `removing the selected point clears its saved coordinates`() {
         val handle = SavedStateHandle()
         EditorSnapshot(selectedPoint = beijing).writeTo(handle)

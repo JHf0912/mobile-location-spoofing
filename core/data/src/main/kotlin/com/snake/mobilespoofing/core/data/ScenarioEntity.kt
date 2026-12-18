@@ -16,4 +16,9 @@ data class ScenarioEntity(
     val note: String = "",
     @ColumnInfo(name = "created_at") val createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(name = "updated_at") val updatedAt: Long = System.currentTimeMillis(),
+    // Borrowed multi-stop feature: speed multiplier and per-waypoint dwell seconds (JSON array,
+    // e.g. "[0,5,0]", or null for legacy rows that had no stops). Both must stay at the end with
+    // defaults so existing constructors keep compiling and MIGRATION_3_4 can backfill old rows.
+    @ColumnInfo(name = "speed_multiplier") val speedMultiplier: Double = 1.0,
+    @ColumnInfo(name = "stops_json") val stopsJson: String? = null,
 )

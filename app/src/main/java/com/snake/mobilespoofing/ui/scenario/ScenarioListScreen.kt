@@ -1,5 +1,7 @@
 package com.snake.mobilespoofing.ui.scenario
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,10 +37,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -47,7 +51,9 @@ import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.core.data.ScenarioCodec
 import com.snake.mobilespoofing.core.data.ScenarioEntity
+import com.snake.mobilespoofing.core.data.ScenarioStopsCodec
 import com.snake.mobilespoofing.core.geo.EndBehavior
+import com.snake.mobilespoofing.core.geo.RouteFileCodec
 import com.snake.mobilespoofing.core.geo.TravelSpeeds
 import com.snake.mobilespoofing.ui.MainUiState
 import com.snake.mobilespoofing.ui.SimulationMode
@@ -57,6 +63,7 @@ import com.snake.mobilespoofing.ui.label
 import com.snake.mobilespoofing.ui.theme.AppRadius
 import com.snake.mobilespoofing.ui.theme.AppSpacing
 import com.snake.mobilespoofing.ui.theme.appColors
+import kotlinx.coroutines.launch
 
 private const val SCENARIO_LIST_KEY = 0L
 private const val SCENARIO_NEW_KEY = -1L
@@ -79,6 +86,9 @@ fun ScenarioFlow(
     onUpdateScenario: (ScenarioEntity) -> Unit,
     onTravelSpeedChanged: (TravelSpeeds) -> Unit,
     onEndBehaviorChanged: (EndBehavior) -> Unit,
+    onRouteSpeedMultiplierChanged: (Double) -> Unit,
+    onRouteDwellEachChanged: (Double) -> Unit,
+    onImportRouteFile: (String) -> Unit,
     onMessageShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -96,6 +106,7 @@ fun ScenarioFlow(
             onDelete = onDeleteScenario,
             onCreate = { editorKey = SCENARIO_NEW_KEY },
             onSaveCurrent = { editorKey = SCENARIO_NEW_KEY },
+            onImportRouteFile = onImportRouteFile,
             onMessageShown = onMessageShown,
             modifier = modifier,
         )
@@ -116,14 +127,21 @@ fun ScenarioFlow(
                 initialNote = editing?.note.orEmpty(),
                 onTravelSpeedChanged = onTravelSpeedChanged,
                 onEndBehaviorChanged = onEndBehaviorChanged,
+                onRouteSpeedMultiplierChanged = onRouteSpeedMultiplierChanged,
+                onRouteDwellEachChanged = onRouteDwellEachChanged,
                 onSave = { name, note ->
                     if (editing != null) {
+                        val stops = state.routeDwellSeconds.take(state.routeWaypoints.size)
                         onUpdateScenario(
                             editing.copy(
                                 name = name,
                                 note = note,
                                 speedName = state.travelSpeed.name,
                                 endBehavior = state.endBehavior.name,
+                                speedMultiplier = state.routeSpeedMultiplier,
+                                stopsJson = stops
+                                    .takeIf { list -> list.any { it > 0.0 } }
+                                    ?.let(ScenarioStopsCodec::encode),
                             ),
                         )
                     } else {
@@ -156,10 +174,62 @@ fun ScenarioListScreen(
     onSaveCurrent: () -> Unit,
     modifier: Modifier = Modifier,
     onMessageShown: () -> Unit = {},
+    onImportRouteFile: (String) -> Unit = {},
 ) {
     val colors = MaterialTheme.appColors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Read localized templates once here (configuration-aware) instead of in the launcher
+    // callbacks below, where Context.getString would be flagged as not configuration-aware.
+    val exportedTemplate = stringResource(R.string.msg_route_exported)
+    val exportFailedMessage = stringResource(R.string.msg_route_export_failed)
+    val importReadFailedMessage = stringResource(R.string.msg_route_import_read_failed)
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingDelete by remember { mutableStateOf<ScenarioEntity?>(null) }
+    var pendingExport by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    // Export: the file is produced first, then written to the Uri the user picks. Keeping it in a
+    // state variable is what lets the launcher callback (which has no scenario argument) find it.
+    val createDocument = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/gpx+xml"),
+    ) { uri ->
+        val export = pendingExport
+        pendingExport = null
+        if (uri != null && export != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    output.write(export.second.toByteArray(Charsets.UTF_8))
+                }
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        String.format(java.util.Locale.ROOT, exportedTemplate, export.first),
+                    )
+                }
+            } catch (_: Exception) {
+                scope.launch {
+                    snackbarHostState.showSnackbar(exportFailedMessage)
+                }
+            }
+        }
+    }
+
+    val openDocument = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = try {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        } catch (_: Exception) {
+            null
+        }
+        if (text == null) {
+            scope.launch {
+                snackbarHostState.showSnackbar(importReadFailedMessage)
+            }
+        } else {
+            onImportRouteFile(text)
+        }
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -176,6 +246,26 @@ fun ScenarioListScreen(
                 title = stringResource(R.string.scenario_title),
                 onBack = onBack,
                 actions = {
+                    TextButton(
+                        onClick = {
+                            openDocument.launch(
+                                arrayOf(
+                                    "application/gpx+xml",
+                                    "application/vnd.google-earth.kml+xml",
+                                    "application/xml",
+                                    "text/xml",
+                                    "text/plain",
+                                    "*/*",
+                                ),
+                            )
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.scenario_import_route),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.ink,
+                        )
+                    }
                     TextButton(onClick = onCreate) {
                         Icon(
                             imageVector = Icons.Default.Add,
@@ -255,6 +345,19 @@ fun ScenarioListScreen(
                         onApply = { onApply(entity) },
                         onEdit = { onEdit(entity) },
                         onDelete = { pendingDelete = entity },
+                        onExport = {
+                            val points = ScenarioCodec.decode(entity.waypointsJson).orEmpty()
+                            if (points.isEmpty() || points.size > RouteFileCodec.MAX_POINTS) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        exportFailedMessage,
+                                    )
+                                }
+                            } else {
+                                pendingExport = entity.name to RouteFileCodec.exportGpx(entity.name, points)
+                                createDocument.launch("${entity.name.ifBlank { "route" }}.gpx")
+                            }
+                        },
                     )
                 }
             }
@@ -347,13 +450,30 @@ private fun ScenarioCard(
     onApply: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onExport: () -> Unit,
 ) {
     val colors = MaterialTheme.appColors
-    val pointCount = remember(entity.waypointsJson) {
-        ScenarioCodec.decode(entity.waypointsJson)?.size ?: 0
+    val points = remember(entity.waypointsJson) {
+        ScenarioCodec.decode(entity.waypointsJson).orEmpty()
     }
+    val pointCount = points.size
     val speed = TravelSpeeds.entries.firstOrNull { it.name == entity.speedName }
+    val endBehavior = EndBehavior.entries.firstOrNull { it.name == entity.endBehavior }
+        ?: EndBehavior.STOP
     val isRoute = entity.mode == SimulationMode.ROUTE.name
+    val summary = if (isRoute) {
+        remember(entity) {
+            routeSummary(
+                points = points,
+                travelSpeed = speed ?: TravelSpeeds.WALKING,
+                endBehavior = endBehavior,
+                speedMultiplier = entity.speedMultiplier,
+                dwellSeconds = ScenarioStopsCodec.decode(entity.stopsJson),
+            )
+        }
+    } else {
+        null
+    }
 
     Surface(
         modifier = Modifier
@@ -428,11 +548,22 @@ private fun ScenarioCard(
                     text = stringResource(
                         if (entity.source == SCENARIO_SOURCE_AI) {
                             R.string.scenario_source_ai
+                        } else if (entity.source == SCENARIO_SOURCE_IMPORT) {
+                            R.string.scenario_source_import
                         } else {
                             R.string.scenario_source_manual
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+            }
+
+            if (summary != null) {
+                Text(
+                    text = routeSummaryText(summary),
+                    modifier = Modifier.padding(end = AppSpacing.md),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = colors.muted,
                 )
             }
@@ -446,6 +577,19 @@ private fun ScenarioCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onExport) {
+                    Text(
+                        text = stringResource(R.string.scenario_export_gpx),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.accentCyan,
+                    )
+                }
             }
         }
     }

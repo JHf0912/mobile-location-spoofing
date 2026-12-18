@@ -28,6 +28,15 @@ class Route private constructor(
     private val legCount: Int get() = cumulativeMeters.size - 1
 
     /**
+     * Cumulative distance along the route at each waypoint, in metres; index 0 is always 0.
+     *
+     * For a closed loop the list has one extra trailing entry holding [totalMeters] (the far end of
+     * the closing leg), which is what makes "leg i runs from waypoint i to waypoint (i + 1) % size"
+     * uniform for both open and closed routes.
+     */
+    val waypointDistancesMeters: List<Double> = cumulativeMeters.asList()
+
+    /**
      * Position at [distanceMeters] along the route.
      *
      * A total function: it clamps instead of throwing or returning NaN, for any input including

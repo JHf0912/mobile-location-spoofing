@@ -135,4 +135,38 @@ class HttpSocialApiTest {
             assertEquals("不是该会话成员", e.message)
         }
     }
+
+    @Test
+    fun `listMembers calls the members path and parses roles`() = runBlocking {
+        var path = ""
+        server.createContext("/api/conversations/9/members") { ex ->
+            path = ex.requestURI.path
+            respond(
+                ex,
+                200,
+                """{"conversation_id":9,"members":[{"id":1,"nickname":"bob","role":"owner"}]}""",
+            )
+        }
+
+        val members = api.listMembers("tok", 9L)
+
+        assertEquals("/api/conversations/9/members", path)
+        assertEquals(listOf(MemberDto(1L, "bob", "owner")), members)
+    }
+
+    @Test
+    fun `leaveConversation posts to the leave path`() = runBlocking {
+        var method = ""
+        var path = ""
+        server.createContext("/api/conversations/9/leave") { ex ->
+            method = ex.requestMethod
+            path = ex.requestURI.path
+            respond(ex, 200, """{"ok":true}""")
+        }
+
+        api.leaveConversation("tok", 9L)
+
+        assertEquals("POST", method)
+        assertEquals("/api/conversations/9/leave", path)
+    }
 }

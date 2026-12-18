@@ -21,6 +21,10 @@ internal fun buildMovementSpec(state: MainUiState): MovementSpec? = when (state.
                 speedMetersPerSecond = state.travelSpeed.metersPerSecond,
                 endBehavior = state.endBehavior,
                 closedLoop = state.endBehavior == EndBehavior.LOOP,
+                // Trim to the live waypoint count: RouteMovementSource rejects a dwell list longer
+                // than the route (e.g. after the user undoes a waypoint that carried a stop).
+                speedMultiplier = state.routeSpeedMultiplier,
+                dwellSeconds = state.routeDwellSeconds.take(state.routeWaypoints.size),
             )
         } else {
             null

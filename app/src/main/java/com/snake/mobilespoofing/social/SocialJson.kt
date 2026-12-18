@@ -66,6 +66,17 @@ object SocialJson {
     fun parseFriendRequests(body: String?): List<FriendRequestDto> =
         parseArray(body, "requests") { parseFriendRequest(it) }
 
+    // ---- members -----------------------------------------------------------------------------
+
+    fun parseMember(json: JSONObject): MemberDto = MemberDto(
+        id = json.longOrZero("id"),
+        nickname = json.stringOrEmpty("nickname"),
+        role = json.stringOrEmpty("role").ifBlank { "member" },
+    )
+
+    fun parseMembers(body: String?): List<MemberDto> =
+        parseArray(body, "members") { parseMember(it) }
+
     // ---- users -------------------------------------------------------------------------------
 
     fun parseUser(json: JSONObject): UserDto = UserDto(

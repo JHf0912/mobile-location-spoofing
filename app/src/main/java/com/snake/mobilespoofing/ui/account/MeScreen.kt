@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.BuildConfig
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.account.AuthUser
+import com.snake.mobilespoofing.ui.UpdateUiState
 import com.snake.mobilespoofing.ui.components.BoundaryNote
 import com.snake.mobilespoofing.ui.theme.AppRadius
 import com.snake.mobilespoofing.ui.theme.AppSize
@@ -75,6 +77,9 @@ fun MeScreen(
     onLogout: () -> Unit,
     onRefreshHealth: () -> Unit,
     modifier: Modifier = Modifier,
+    update: UpdateUiState = UpdateUiState(),
+    onCheckUpdate: () -> Unit = {},
+    onClearUpdateMessage: () -> Unit = {},
 ) {
     val colors = MaterialTheme.appColors
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -120,6 +125,8 @@ fun MeScreen(
                     onOpenAdmin = onOpenAdmin,
                     onOpenSettings = { showSettings = true },
                     onOpenAbout = { showAbout = true },
+                    update = update,
+                    onCheckUpdate = onCheckUpdate,
                 )
             }
             if (state.user != null) {
@@ -185,6 +192,18 @@ fun MeScreen(
             dismissButton = {
                 TextButton(onClick = { showLogoutConfirm = false }) {
                     Text(stringResource(R.string.account_cancel))
+                }
+            },
+        )
+    }
+    if (update.message != null) {
+        AlertDialog(
+            onDismissRequest = onClearUpdateMessage,
+            title = { Text(stringResource(R.string.update_check_result_title)) },
+            text = { Text(update.message) },
+            confirmButton = {
+                TextButton(onClick = onClearUpdateMessage) {
+                    Text(stringResource(R.string.account_close))
                 }
             },
         )
@@ -423,6 +442,8 @@ private fun AccountMenuCard(
     onOpenAdmin: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    update: UpdateUiState,
+    onCheckUpdate: () -> Unit,
 ) {
     val colors = MaterialTheme.appColors
     Surface(
@@ -454,6 +475,18 @@ private fun AccountMenuCard(
                 subtitle = stringResource(R.string.account_row_about_sub),
                 enabled = true,
                 onClick = onOpenAbout,
+            )
+            HorizontalDivider(color = colors.hairline)
+            AccountMenuRow(
+                icon = Icons.Default.Refresh,
+                title = stringResource(R.string.account_row_update),
+                subtitle = if (update.checking) {
+                    stringResource(R.string.account_row_update_checking)
+                } else {
+                    stringResource(R.string.account_row_update_sub, BuildConfig.VERSION_NAME)
+                },
+                enabled = !update.checking,
+                onClick = onCheckUpdate,
             )
         }
     }

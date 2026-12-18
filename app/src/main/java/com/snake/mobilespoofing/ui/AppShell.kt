@@ -74,6 +74,10 @@ internal fun AppTabShell(
                         onOpenConversation = viewModel::openSocialConversation,
                         onOpenFriends = { viewModel.navigateTo(AppScreen.FRIENDS) },
                         onOpenLogin = { viewModel.navigateTo(AppScreen.LOGIN) },
+                        onQueryChange = viewModel::onSocialConversationQueryChange,
+                        onTogglePin = viewModel::togglePinConversation,
+                        onToggleMute = viewModel::toggleMuteConversation,
+                        onClearActionMessage = viewModel::clearSocialActionMessage,
                     )
 
                     AppTab.ME -> MeScreen(
@@ -85,6 +89,9 @@ internal fun AppTabShell(
                         onOpenAdmin = { viewModel.navigateTo(AppScreen.ADMIN) },
                         onLogout = viewModel::logout,
                         onRefreshHealth = viewModel::refreshServerHealth,
+                        update = uiState.update,
+                        onCheckUpdate = viewModel::checkUpdateManually,
+                        onClearUpdateMessage = viewModel::clearUpdateMessage,
                     )
                 }
             }

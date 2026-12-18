@@ -23,6 +23,16 @@ sealed interface MovementSpec {
          * cannot make a STOP route end at the first waypoint instead of the last.
          */
         val closedLoop: Boolean = false,
+        /**
+         * Scales [speedMetersPerSecond]; 2.0 means the same leg is walked twice as fast. Kept
+         * separate from the speed itself so the chosen travel pace remains the user's baseline.
+         */
+        val speedMultiplier: Double = 1.0,
+        /**
+         * Per-waypoint pause, in seconds, indexed like [waypointsWgs84]. Empty means no pauses;
+         * missing entries are treated as 0. See [RouteMovementSource].
+         */
+        val dwellSeconds: List<Double> = emptyList(),
     ) : MovementSpec
 }
 
@@ -41,5 +51,7 @@ fun MovementSpec.toMovementSource(): MovementSource = when (this) {
         route = Route.of(waypointsWgs84, closedLoop),
         speedMetersPerSecond = speedMetersPerSecond,
         endBehavior = endBehavior,
+        speedMultiplier = speedMultiplier,
+        dwellSeconds = dwellSeconds,
     )
 }

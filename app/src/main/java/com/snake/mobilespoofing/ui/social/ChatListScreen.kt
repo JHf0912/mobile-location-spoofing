@@ -1,8 +1,9 @@
 package com.snake.mobilespoofing.ui.social
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,16 +23,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.R
@@ -47,6 +54,10 @@ import kotlinx.coroutines.delay
  *
  * Loads `listConversations(token)` on enter and then polls every 15 s for as long as the tab is
  * shown. Not logged in -> a 去登录 prompt. Tap a conversation -> [ChatRoomScreen].
+ *
+ * The list supports a live search field and per-row pin / mute (long-press menu). Pinned rows sort
+ * first and show a 置顶 mark; muted rows show 免打扰 instead of an unread badge. Both preferences
+ * live in [SocialPrefs] (SharedPreferences), not on the server.
  */
 @Composable
 fun ChatListScreen(
@@ -55,6 +66,10 @@ fun ChatListScreen(
     onOpenConversation: (ConversationDto) -> Unit,
     onOpenFriends: () -> Unit,
     onOpenLogin: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onTogglePin: (Long) -> Unit,
+    onToggleMute: (Long) -> Unit,
+    onClearActionMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.appColors
@@ -68,6 +83,13 @@ fun ChatListScreen(
             delay(15_000)
             onRefresh()
         }
+    }
+
+    val display = remember(social.conversations, social.conversationQuery, social.pinnedConversationIds) {
+        sortConversationsPinnedFirst(
+            filterConversations(social.conversations, social.conversationQuery),
+            social.pinnedConversationIds,
+        )
     }
 
     Column(modifier.fillMaxSize().background(colors.background)) {
@@ -98,6 +120,30 @@ fun ChatListScreen(
             NotLoggedInPrompt(onOpenLogin = onOpenLogin)
             return@Column
         }
+
+        social.actionMessage?.let { message ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.xl, vertical = AppSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.ink)
+                TextButton(onClick = onClearActionMessage) {
+                    Text(stringResource(R.string.social_action_dismiss), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = social.conversationQuery,
+            onValueChange = onQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.xl, vertical = AppSpacing.xs),
+            singleLine = true,
+            label = { Text(stringResource(R.string.social_list_search_hint)) },
+            shape = RoundedCornerShape(AppRadius.control),
+        )
+
         when {
             social.conversationsLoading && social.conversations.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -125,13 +171,30 @@ fun ChatListScreen(
                         color = colors.danger,
                     )
                 }
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = AppSpacing.xl, vertical = AppSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
-                ) {
-                    items(social.conversations, key = { it.id }) { conversation ->
-                        ConversationRow(conversation = conversation, onClick = { onOpenConversation(conversation) })
+                if (display.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = stringResource(R.string.social_chat_search_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.muted,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = AppSpacing.xl, vertical = AppSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+                    ) {
+                        items(display, key = { it.id }) { conversation ->
+                            ConversationRow(
+                                conversation = conversation,
+                                isPinned = conversation.id in social.pinnedConversationIds,
+                                isMuted = conversation.id in social.mutedConversationIds,
+                                onClick = { onOpenConversation(conversation) },
+                                onTogglePin = { onTogglePin(conversation.id) },
+                                onToggleMute = { onToggleMute(conversation.id) },
+                            )
+                        }
                     }
                 }
             }
@@ -165,63 +228,116 @@ private fun NotLoggedInPrompt(onOpenLogin: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(conversation: ConversationDto, onClick: () -> Unit) {
+private fun ConversationRow(
+    conversation: ConversationDto,
+    isPinned: Boolean,
+    isMuted: Boolean,
+    onClick: () -> Unit,
+    onTogglePin: () -> Unit,
+    onToggleMute: () -> Unit,
+) {
     val colors = MaterialTheme.appColors
+    var menuOpen by remember { mutableStateOf(false) }
+
     Surface(
-        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { menuOpen = true },
+            ),
         shape = RoundedCornerShape(AppRadius.card),
         color = colors.surface,
         border = BorderStroke(1.dp, colors.hairline),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(AppSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier.size(40.dp).background(colors.cyanSoft, CircleShape),
-                contentAlignment = Alignment.Center,
+        Box {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(AppSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = conversation.name.trim().take(1).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.ink,
-                )
-            }
-            Spacer(Modifier.width(AppSpacing.md))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = conversation.name.ifBlank { stringResource(R.string.social_untitled) },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = conversation.lastContent ?: stringResource(R.string.social_no_message_yet),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (conversation.unread > 0) {
-                Spacer(Modifier.width(AppSpacing.sm))
-                Surface(shape = CircleShape, color = colors.danger) {
+                Box(
+                    modifier = Modifier.size(40.dp).background(colors.cyanSoft, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        text = unreadBadge(conversation.unread),
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onPrimary,
+                        text = conversation.name.trim().take(1).uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
                     )
                 }
+                Spacer(Modifier.width(AppSpacing.md))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isPinned) {
+                            Text(
+                                text = stringResource(R.string.social_pinned),
+                                modifier = Modifier.padding(end = AppSpacing.xs),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.accentCyan,
+                            )
+                        }
+                        Text(
+                            text = conversation.name.ifBlank { stringResource(R.string.social_untitled) },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = conversation.lastContent ?: stringResource(R.string.social_no_message_yet),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (isMuted) {
+                    Text(
+                        text = stringResource(R.string.social_muted),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.muted,
+                    )
+                } else if (conversation.unread > 0) {
+                    Spacer(Modifier.width(AppSpacing.sm))
+                    Surface(shape = CircleShape, color = colors.danger) {
+                        Text(
+                            text = unreadBadge(conversation.unread),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onPrimary,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(AppSpacing.sm))
+                Text(
+                    text = formatSocialTime(conversation.lastAt ?: 0L),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.muted,
+                )
             }
-            Spacer(Modifier.width(AppSpacing.sm))
-            Text(
-                text = formatSocialTime(conversation.lastAt ?: 0L),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.muted,
-            )
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = {
+                        Text(stringResource(if (isPinned) R.string.social_unpin else R.string.social_pin))
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onTogglePin()
+                    },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(stringResource(if (isMuted) R.string.social_unmute else R.string.social_mute))
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onToggleMute()
+                    },
+                )
+            }
         }
     }
 }

@@ -113,7 +113,7 @@ private fun FavoritesPopulatedPreview() {
             favoriteName = "",
             onFavoriteNameChange = {},
             canSave = true,
-            onSave = {},
+            onSave = { _, _ -> },
             onPick = {},
             onDelete = {},
             modifier = Modifier.padding(20.dp),

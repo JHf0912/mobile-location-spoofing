@@ -1,8 +1,11 @@
 package com.snake.mobilespoofing.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
@@ -10,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.snake.mobilespoofing.BuildConfig
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.account.AuthApiException
 import com.snake.mobilespoofing.account.AuthRepository
@@ -35,8 +39,11 @@ import com.snake.mobilespoofing.core.data.RunRecordRepository
 import com.snake.mobilespoofing.core.data.ScenarioCodec
 import com.snake.mobilespoofing.core.data.ScenarioEntity
 import com.snake.mobilespoofing.core.data.ScenarioRepository
+import com.snake.mobilespoofing.core.data.ScenarioStopsCodec
 import com.snake.mobilespoofing.core.geo.CoordinateTransformer
 import com.snake.mobilespoofing.core.geo.EndBehavior
+import com.snake.mobilespoofing.core.geo.RouteFileCodec
+import com.snake.mobilespoofing.core.geo.RouteFileException
 import com.snake.mobilespoofing.core.geo.TravelSpeeds
 import com.snake.mobilespoofing.core.location.CurrentLocationSource
 import com.snake.mobilespoofing.core.location.MockPermissionChecker
@@ -53,6 +60,10 @@ import com.snake.mobilespoofing.domain.StopMockUseCase
 import com.snake.mobilespoofing.social.SocialApi
 import com.snake.mobilespoofing.social.SocialApiException
 import com.snake.mobilespoofing.social.isUnauthorized
+import com.snake.mobilespoofing.update.AppUpdateEvaluator
+import com.snake.mobilespoofing.update.AppUpdateStore
+import com.snake.mobilespoofing.update.AppVersionApi
+import com.snake.mobilespoofing.update.UpdateDecision
 import com.snake.mobilespoofing.ui.admin.AdminUiState
 import com.snake.mobilespoofing.ui.input.CoordinateParseError
 import com.snake.mobilespoofing.ui.input.CoordinateParseResult
@@ -67,8 +78,11 @@ import com.snake.mobilespoofing.ui.chat.AiActionConfirmation
 import com.snake.mobilespoofing.ui.chat.AiActionConfirmationDecision
 import com.snake.mobilespoofing.ui.chat.AiActionExecutor
 import com.snake.mobilespoofing.ui.chat.AiActionText
+import com.snake.mobilespoofing.ui.geo.RegionDirectory
+import com.snake.mobilespoofing.ui.geo.RegionHit
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_NAME_MAX_LENGTH
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_AI
+import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_IMPORT
 import com.snake.mobilespoofing.ui.scenario.SCENARIO_SOURCE_MANUAL
 import com.snake.mobilespoofing.ui.scenario.ScenarioDraftError
 import com.snake.mobilespoofing.ui.scenario.ScenarioEditorValues
@@ -104,12 +118,20 @@ class MainViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val socialApi: SocialApi,
     private val adminApi: AdminApi,
+    private val appVersionApi: AppVersionApi,
+    private val appUpdateStore: AppUpdateStore,
     private val savedStateHandle: SavedStateHandle,
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+
+    /** Lazy offline place lookup over the bundled `regions/` assets. */
+    private val regionDirectory = RegionDirectory(appContext.assets)
+
+    /** Local (SharedPreferences) store for the chat list's pinned / muted conversation ids. */
+    private val socialPrefs = com.snake.mobilespoofing.ui.social.SocialPrefs(appContext)
 
     /** Executes a validated [AppAiAction] against this ViewModel's own operations. */
     private val aiActionExecutor = AiActionExecutor(this)
@@ -137,6 +159,16 @@ class MainViewModel @Inject constructor(
         refreshCapabilities()
         restoreSession()
         refreshServerHealth()
+        checkAppUpdate(manual = false)
+        // Load the client-only chat preferences so pinned/muted survive a restart.
+        _uiState.update {
+            it.copy(
+                social = it.social.copy(
+                    pinnedConversationIds = socialPrefs.loadPinned(),
+                    mutedConversationIds = socialPrefs.loadMuted(),
+                ),
+            )
+        }
     }
 
     /**
@@ -219,6 +251,101 @@ class MainViewModel @Inject constructor(
         CoordinateParseError.NotFinite -> R.string.msg_coordinate_not_finite
     }
 
+    /**
+     * Applies a place picked from the offline region directory. The coordinates are WGS84, so this
+     * is the same boundary rule as [onCoordinateInput]: set the point in STATIC, append a waypoint
+     * in ROUTE.
+     */
+    fun selectWgsPoint(latitude: Double, longitude: Double) {
+        if (!latitude.isFinite() || !longitude.isFinite() ||
+            latitude !in -90.0..90.0 || longitude !in -180.0..180.0
+        ) {
+            _uiState.update { it.copy(message = appContext.getString(R.string.msg_coordinate_out_of_range)) }
+            return
+        }
+        val point = GeoPoint(latitude, longitude, CoordType.WGS84)
+        val current = _uiState.value
+        if (current.mode == SimulationMode.ROUTE &&
+            appendRouteWaypoint(current.routeWaypoints, point) is RouteAppendResult.Full
+        ) {
+            _uiState.update {
+                it.copy(
+                    message = appContext.getString(
+                        R.string.msg_route_full,
+                        EditorSnapshot.MAX_ROUTE_WAYPOINTS,
+                    ),
+                )
+            }
+            return
+        }
+        updateEditorState { state ->
+            when (state.mode) {
+                SimulationMode.STATIC -> state.copy(selectedPoint = point, message = null)
+                SimulationMode.ROUTE -> {
+                    val appended = appendRouteWaypoint(state.routeWaypoints, point)
+                    if (appended is RouteAppendResult.Appended) {
+                        state.copy(routeWaypoints = appended.waypoints, message = null)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Replaces the route editor with an imported WGS84 waypoint list (deep link / `ACTION_SEND`
+     * route share). Out-of-range points are dropped, the list is capped at the saved-state limit,
+     * and a route shorter than the minimum is rejected with a message instead of being applied.
+     */
+    fun setWgsRoute(points: List<GeoPoint>) {
+        val sanitized = points.asSequence()
+            .filter {
+                it.latitude.isFinite() && it.longitude.isFinite() &&
+                    it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
+            }
+            .take(EditorSnapshot.MAX_ROUTE_WAYPOINTS)
+            .map { GeoPoint(it.latitude, it.longitude, CoordType.WGS84) }
+            .toList()
+
+        if (sanitized.size < MainUiState.MIN_ROUTE_WAYPOINTS) {
+            showMessage(
+                appContext.getString(R.string.msg_route_too_short, MainUiState.MIN_ROUTE_WAYPOINTS),
+            )
+            return
+        }
+
+        updateEditorState {
+            it.copy(
+                mode = SimulationMode.ROUTE,
+                routeWaypoints = sanitized,
+                selectedPoint = null,
+                routeDwellSeconds = emptyList(),
+                message = appContext.getString(R.string.msg_route_loaded, sanitized.size),
+            )
+        }
+    }
+
+    /** Publishes a one-off user-facing message; the active screen shows it via the snackbar host. */
+    fun showMessage(text: String) {
+        _uiState.update { it.copy(message = text) }
+    }
+
+    /** Resource-based overload so Compose callers do not need `LocalContext.current.getString`. */
+    fun showMessage(resId: Int) {
+        showMessage(appContext.getString(resId))
+    }
+
+    /** Offline place search over the bundled region assets; safe to call from a Compose effect. */
+    suspend fun searchRegions(query: String, limit: Int = 30): List<RegionHit> =
+        try {
+            regionDirectory.search(query, limit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+
     fun onTravelSpeedChanged(speed: TravelSpeeds) {
         updateEditorState { it.copy(travelSpeed = speed) }
     }
@@ -227,18 +354,66 @@ class MainViewModel @Inject constructor(
         updateEditorState { it.copy(endBehavior = behavior) }
     }
 
+    /** Route playback multiplier from the scenario editor; clamped to the movement source's range. */
+    fun onRouteSpeedMultiplierChanged(multiplier: Double) {
+        val clamped = multiplier.coerceIn(1.0, 5.0)
+        updateEditorState { it.copy(routeSpeedMultiplier = clamped) }
+    }
+
+    /**
+     * One "dwell at every waypoint" value from the editor. A single number is repeated for each
+     * current waypoint; zero/blank clears the stops entirely.
+     */
+    fun onRouteDwellEachChanged(seconds: Double) {
+        val sanitized = if (seconds.isFinite() && seconds > 0.0) seconds else 0.0
+        updateEditorState { state ->
+            val stops = if (sanitized <= 0.0 || state.routeWaypoints.isEmpty()) {
+                emptyList()
+            } else {
+                List(state.routeWaypoints.size) { sanitized }
+            }
+            state.copy(routeDwellSeconds = stops)
+        }
+    }
+
+    /** Seeds a short demo route around Taizhou so the route UI can be tried without a map. */
+    fun loadSampleRoute() {
+        updateEditorState {
+            it.copy(
+                mode = SimulationMode.ROUTE,
+                routeWaypoints = SAMPLE_ROUTE_POINTS,
+                routeDwellSeconds = emptyList(),
+                message = null,
+            )
+        }
+    }
+
     fun onUndoLastWaypoint() {
         updateEditorState { state ->
             if (state.routeWaypoints.isEmpty()) state
-            else state.copy(routeWaypoints = state.routeWaypoints.dropLast(1))
+            else state.copy(
+                routeWaypoints = state.routeWaypoints.dropLast(1),
+                // Keep stops aligned with the surviving waypoints; a stale trailing dwell would
+                // make the movement source reject the next start.
+                routeDwellSeconds = state.routeDwellSeconds.dropLast(1),
+            )
         }
     }
 
     fun onClearRoute() {
-        updateEditorState { it.copy(routeWaypoints = emptyList(), message = null) }
+        // Clearing the route must also drop the per-waypoint stops (they are index-aligned with the
+        // waypoints) and reset the playback multiplier, otherwise the next route inherits them.
+        updateEditorState {
+            it.copy(
+                routeWaypoints = emptyList(),
+                routeDwellSeconds = emptyList(),
+                routeSpeedMultiplier = 1.0,
+                message = null,
+            )
+        }
     }
 
-    fun saveFavorite(name: String, onSaved: () -> Unit) {
+    fun saveFavorite(name: String, groupName: String = "", onSaved: () -> Unit) {
         val state = _uiState.value
         if (state.mode != SimulationMode.STATIC) {
             // A route is a list of waypoints; the favorites table stores a single point. Saving
@@ -252,7 +427,7 @@ class MainViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                favoriteRepository.save(name, target)
+                favoriteRepository.save(name, target, groupName.trim())
                 _uiState.update { it.copy(message = appContext.getString(R.string.msg_favorite_saved)) }
                 // The text field is cleared only here: a failed save must keep the typed name so
                 // the user can retry without retyping it.
@@ -315,6 +490,8 @@ class MainViewModel @Inject constructor(
             points = points,
             speedName = entity.speedName,
             endBehaviorName = entity.endBehavior,
+            speedMultiplier = entity.speedMultiplier,
+            dwellSeconds = ScenarioStopsCodec.decode(entity.stopsJson),
         ) ?: run {
             showScenarioInvalid()
             return
@@ -346,6 +523,8 @@ class MainViewModel @Inject constructor(
                 routeWaypoints = values.routeWaypoints,
                 travelSpeed = values.travelSpeed,
                 endBehavior = values.endBehavior,
+                routeSpeedMultiplier = values.speedMultiplier,
+                routeDwellSeconds = values.dwellSeconds,
                 message = appContext.getString(
                     R.string.msg_scenario_applied,
                     label.ifEmpty { appContext.getString(R.string.run_record_manual_scenario) },
@@ -358,8 +537,17 @@ class MainViewModel @Inject constructor(
         _uiState.update { it.copy(message = appContext.getString(R.string.msg_scenario_invalid)) }
     }
 
-    /** Saves the current editor state (mode + WGS84 points) as a new manual scenario. */
-    fun saveCurrentAsScenario(name: String, note: String = "") {
+    /**
+     * Saves the current editor state (mode + WGS84 points + playback extras) as a new manual
+     * scenario. [speedMultiplier]/[dwellSeconds] default to what the editor currently holds, so
+     * older callers keep working while the scenario editor can override them explicitly.
+     */
+    fun saveCurrentAsScenario(
+        name: String,
+        note: String = "",
+        speedMultiplier: Double? = null,
+        dwellSeconds: List<Double>? = null,
+    ) {
         val trimmedName = name.trim()
         scenarioNameError(trimmedName)?.let { error ->
             showScenarioNameError(error)
@@ -384,6 +572,12 @@ class MainViewModel @Inject constructor(
         }
 
         val now = System.currentTimeMillis()
+        val multiplier = speedMultiplier ?: state.routeSpeedMultiplier
+        val stops = if (state.mode == SimulationMode.ROUTE) {
+            (dwellSeconds ?: state.routeDwellSeconds).take(points.size)
+        } else {
+            emptyList()
+        }
         val entity = ScenarioEntity(
             name = trimmedName,
             mode = state.mode.name,
@@ -394,6 +588,8 @@ class MainViewModel @Inject constructor(
             note = note.trim(),
             createdAt = now,
             updatedAt = now,
+            speedMultiplier = multiplier,
+            stopsJson = stops.takeIf { list -> list.any { it > 0.0 } }?.let(ScenarioStopsCodec::encode),
         )
         viewModelScope.launch {
             try {
@@ -430,6 +626,66 @@ class MainViewModel @Inject constructor(
                     it.copy(
                         message = appContext.getString(R.string.msg_scenario_save_failed, e.message.orEmpty()),
                     )
+                }
+            }
+        }
+    }
+
+    /**
+     * Imports a GPX/KML file's text as a ROUTE scenario. Parsing is delegated to
+     * [RouteFileCodec], which rejects unsupported/malformed input with [RouteFileException]; the
+     * user always gets a message instead of a silent no-op. A file with fewer than two usable
+     * points cannot be run, so it is not stored.
+     */
+    fun importRouteFile(content: String) {
+        val route = try {
+            RouteFileCodec.parse(content)
+        } catch (e: RouteFileException) {
+            _uiState.update { it.copy(message = appContext.getString(R.string.msg_route_import_failed, e.message.orEmpty())) }
+            return
+        } catch (e: Exception) {
+            _uiState.update { it.copy(message = appContext.getString(R.string.msg_route_import_failed, e.message.orEmpty())) }
+            return
+        }
+
+        if (route.points.size < MainUiState.MIN_ROUTE_WAYPOINTS) {
+            _uiState.update { it.copy(message = appContext.getString(R.string.msg_route_import_too_short)) }
+            return
+        }
+
+        val name = route.name?.trim()?.takeIf { it.isNotEmpty() }
+            ?: appContext.getString(R.string.scenario_import_default_name)
+        val now = System.currentTimeMillis()
+        val entity = ScenarioEntity(
+            name = name.take(SCENARIO_NAME_MAX_LENGTH),
+            mode = SimulationMode.ROUTE.name,
+            waypointsJson = ScenarioCodec.encode(route.points),
+            speedName = TravelSpeeds.WALKING.name,
+            endBehavior = EndBehavior.STOP.name,
+            source = SCENARIO_SOURCE_IMPORT,
+            note = appContext.getString(R.string.scenario_import_note, route.format.uppercase()),
+            createdAt = now,
+            updatedAt = now,
+        )
+        viewModelScope.launch {
+            try {
+                scenarioRepository.add(entity)
+                // Load it straight into the editor so the import is immediately usable.
+                applyScenario(entity)
+                _uiState.update {
+                    it.copy(
+                        message = appContext.getString(
+                            R.string.msg_route_imported,
+                            name,
+                            route.points.size,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(message = appContext.getString(R.string.msg_scenario_save_failed, e.message.orEmpty()))
                 }
             }
         }
@@ -489,6 +745,8 @@ class MainViewModel @Inject constructor(
             note = draft.note.trim(),
             createdAt = now,
             updatedAt = now,
+            speedMultiplier = values.speedMultiplier,
+            stopsJson = null,
         )
         viewModelScope.launch {
             try {
@@ -978,7 +1236,11 @@ class MainViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 account = it.account.copy(user = null, error = null, checking = false),
-                social = com.snake.mobilespoofing.ui.social.SocialUiState(),
+                social = com.snake.mobilespoofing.ui.social.SocialUiState(
+                    // Pinned / muted are client preferences, not session data: keep them.
+                    pinnedConversationIds = it.social.pinnedConversationIds,
+                    mutedConversationIds = it.social.mutedConversationIds,
+                ),
             )
         }
     }
@@ -1314,6 +1576,7 @@ class MainViewModel @Inject constructor(
                 routeWaypoints = points,
                 travelSpeed = speed ?: state.travelSpeed,
                 endBehavior = endBehavior ?: state.endBehavior,
+                routeDwellSeconds = emptyList(),
                 message = null,
             )
         }
@@ -1473,6 +1736,14 @@ class MainViewModel @Inject constructor(
                     messagesError = null,
                     input = "",
                     sending = false,
+                    sendFailedText = null,
+                    replyTo = null,
+                    translations = emptyMap(),
+                    translatingId = null,
+                    unreadAtOpen = conversation.unread,
+                    showMembers = false,
+                    members = emptyList(),
+                    membersError = null,
                 ),
             )
         }
@@ -1535,6 +1806,15 @@ class MainViewModel @Inject constructor(
                     messagesError = null,
                     input = "",
                     sending = false,
+                    sendFailedText = null,
+                    replyTo = null,
+                    translations = emptyMap(),
+                    translatingId = null,
+                    unreadAtOpen = 0,
+                    showMembers = false,
+                    members = emptyList(),
+                    membersLoading = false,
+                    membersError = null,
                 ),
             )
         }
@@ -1576,7 +1856,15 @@ class MainViewModel @Inject constructor(
     }
 
     fun onSocialInputChange(text: String) {
-        _uiState.update { it.copy(social = it.social.copy(input = text.take(SOCIAL_MAX_INPUT))) }
+        _uiState.update {
+            it.copy(
+                social = it.social.copy(
+                    input = text.take(SOCIAL_MAX_INPUT),
+                    // Editing the box clears a previous failed-send banner.
+                    sendFailedText = null,
+                ),
+            )
+        }
     }
 
     /** Clears a failed room load and retries the initial 200-message fetch. */
@@ -1586,23 +1874,37 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { loadInitialSocialMessages(conversationId) }
     }
 
+    /** Remembers the message the composer will quote; null clears the quote preview. */
+    fun setSocialReplyTo(message: com.snake.mobilespoofing.social.MessageDto?) {
+        _uiState.update { it.copy(social = it.social.copy(replyTo = message)) }
+    }
+
     fun sendSocialMessage() {
         val social = _uiState.value.social
         val conversationId = social.activeConversationId ?: return
         val text = social.input.trim()
         if (text.isEmpty() || social.sending) return
         val token = authRepository.cachedToken() ?: return
-        _uiState.update { it.copy(social = it.social.copy(sending = true, messagesError = null)) }
+        val reply = social.replyTo
+        // The quote is prepended into the text the server stores (no server-side reply field).
+        val content = if (reply != null) {
+            com.snake.mobilespoofing.ui.social.formatReplyContent(reply, text)
+        } else {
+            text
+        }
+        _uiState.update {
+            it.copy(social = it.social.copy(sending = true, messagesError = null, sendFailedText = null))
+        }
         viewModelScope.launch {
             try {
-                val id = socialApi.sendMessage(token, conversationId, text)
+                val id = socialApi.sendMessage(token, conversationId, content)
                 val user = _uiState.value.account.user
                 val message = com.snake.mobilespoofing.social.MessageDto(
                     id = id,
                     senderId = user?.id ?: 0L,
                     senderNickname = user?.nickname.orEmpty(),
                     kind = "text",
-                    content = text,
+                    content = content,
                     createdAt = System.currentTimeMillis(),
                 )
                 _uiState.update { state ->
@@ -1612,6 +1914,8 @@ class MainViewModel @Inject constructor(
                             messages = state.social.messages + message,
                             input = "",
                             sending = false,
+                            sendFailedText = null,
+                            replyTo = null,
                         ),
                     )
                 }
@@ -1622,15 +1926,27 @@ class MainViewModel @Inject constructor(
                     onSocialUnauthorized()
                     return@launch
                 }
+                // Keep the text so the composer can offer a retry; don't wipe the transcript.
                 _uiState.update {
-                    it.copy(social = it.social.copy(sending = false, messagesError = socialErrorText(e)))
+                    it.copy(social = it.social.copy(sending = false, sendFailedText = text))
                 }
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(social = it.social.copy(sending = false, messagesError = socialErrorText(e)))
+                    it.copy(social = it.social.copy(sending = false, sendFailedText = text))
                 }
             }
         }
+    }
+
+    /** Re-sends the last failed message (the input box already holds it, or is refilled). */
+    fun retrySendSocialMessage() {
+        val social = _uiState.value.social
+        val failed = social.sendFailedText ?: return
+        if (social.sending) return
+        if (social.input.isBlank()) {
+            _uiState.update { it.copy(social = it.social.copy(input = failed.take(SOCIAL_MAX_INPUT))) }
+        }
+        sendSocialMessage()
     }
 
     fun loadSocialFriends() {
@@ -1838,6 +2154,144 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    // ---- 聊天 tab: list preferences & 群成员 ------------------------------------------------
+
+    fun onSocialConversationQueryChange(q: String) {
+        _uiState.update { it.copy(social = it.social.copy(conversationQuery = q.take(60))) }
+    }
+
+    fun togglePinConversation(id: Long) {
+        val current = _uiState.value.social.pinnedConversationIds
+        val next = if (id in current) current - id else current + id
+        socialPrefs.savePinned(next)
+        _uiState.update { it.copy(social = it.social.copy(pinnedConversationIds = next)) }
+    }
+
+    fun toggleMuteConversation(id: Long) {
+        val current = _uiState.value.social.mutedConversationIds
+        val next = if (id in current) current - id else current + id
+        socialPrefs.saveMuted(next)
+        _uiState.update { it.copy(social = it.social.copy(mutedConversationIds = next)) }
+    }
+
+    /** Translates [message] to 简体中文 via the configured LLM and shows it under the bubble. */
+    fun translateSocialMessage(message: com.snake.mobilespoofing.social.MessageDto) {
+        val client = chatLlmClient
+        if (client == null) {
+            _uiState.update {
+                it.copy(social = it.social.copy(actionMessage = appContext.getString(R.string.social_translate_no_key)))
+            }
+            return
+        }
+        if (_uiState.value.social.translatingId != null) return
+        _uiState.update { it.copy(social = it.social.copy(translatingId = message.id)) }
+        viewModelScope.launch {
+            try {
+                val reply = client.complete(
+                    systemPrompt = "你是一名翻译助手，只输出译文。",
+                    userText = "把下面这条聊天消息翻译成简体中文，只输出译文：\n${message.content}",
+                )
+                val translated = reply.trim()
+                _uiState.update { state ->
+                    state.copy(
+                        social = state.social.copy(
+                            translations = state.social.translations + (message.id to translated),
+                            translatingId = null,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                _uiState.update { it.copy(social = it.social.copy(translatingId = null)) }
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            translatingId = null,
+                            actionMessage = appContext.getString(
+                                R.string.social_translate_failed,
+                                e.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.social_error_generic),
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun openSocialMembers() {
+        _uiState.update { it.copy(social = it.social.copy(showMembers = true)) }
+        loadSocialMembers()
+    }
+
+    fun closeSocialMembers() {
+        _uiState.update { it.copy(social = it.social.copy(showMembers = false)) }
+    }
+
+    fun loadSocialMembers() {
+        val conversationId = _uiState.value.social.activeConversationId ?: return
+        val token = authRepository.cachedToken() ?: return
+        if (_uiState.value.social.membersLoading) return
+        _uiState.update { it.copy(social = it.social.copy(membersLoading = true, membersError = null)) }
+        viewModelScope.launch {
+            try {
+                val members = socialApi.listMembers(token, conversationId)
+                _uiState.update { state ->
+                    if (state.social.activeConversationId != conversationId) state
+                    else state.copy(
+                        social = state.social.copy(
+                            members = members,
+                            membersLoading = false,
+                            membersError = null,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(social = it.social.copy(membersLoading = false, membersError = socialErrorText(e)))
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(social = it.social.copy(membersLoading = false, membersError = socialErrorText(e)))
+                }
+            }
+        }
+    }
+
+    /** Leaves the open group: close the room + members, refresh the list, report the result. */
+    fun leaveSocialConversation() {
+        val conversationId = _uiState.value.social.activeConversationId ?: return
+        val token = authRepository.cachedToken() ?: return
+        viewModelScope.launch {
+            try {
+                socialApi.leaveConversation(token, conversationId)
+                closeSocialMembers()
+                closeSocialConversation()
+                navigateTo(AppScreen.HOME)
+                refreshSocialConversations()
+                _uiState.update {
+                    it.copy(social = it.social.copy(actionMessage = appContext.getString(R.string.social_leave_success)))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
+            }
+        }
+    }
+
     private suspend fun openChatWithNickname(nickname: String): Boolean {
         val token = authRepository.cachedToken() ?: return false
         return try {
@@ -2029,13 +2483,227 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** Loads the 版本管理 snapshot (latest + history). Called whenever the dashboard opens. */
+    fun loadAdminAppVersion() {
+        val admin = _uiState.value.admin
+        if (!admin.authenticated) return
+        val key = admin.key.trim()
+        viewModelScope.launch {
+            try {
+                val version = adminApi.appVersion(key)
+                _uiState.update { it.copy(admin = it.admin.copy(appVersion = version, versionError = null)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(admin = it.admin.copy(versionError = adminErrorText(e))) }
+            }
+        }
+    }
+
+    /** Validates the 版本管理 form, POSTs it, then reloads the snapshot and shows a message. */
+    fun publishAdminAppVersion(
+        versionCodeText: String,
+        versionName: String,
+        downloadUrl: String,
+        notes: String,
+        mandatory: Boolean,
+    ) {
+        val admin = _uiState.value.admin
+        if (admin.versionPublishing) return
+        val versionCode = versionCodeText.trim().toIntOrNull()
+        if (versionCode == null || versionCode <= 0) {
+            _uiState.update {
+                it.copy(
+                    admin = it.admin.copy(
+                        versionError = appContext.getString(R.string.admin_version_error_code),
+                        versionMessage = null,
+                    ),
+                )
+            }
+            return
+        }
+        val name = versionName.trim()
+        if (name.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    admin = it.admin.copy(
+                        versionError = appContext.getString(R.string.admin_version_error_name),
+                        versionMessage = null,
+                    ),
+                )
+            }
+            return
+        }
+        val url = downloadUrl.trim()
+        // Accept an absolute http(s) URL or a server-relative path (e.g. "/downloads/app.apk"),
+        // which openUpdateDownload resolves against API_BASE_URL at install time.
+        val validUrl = url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/")
+        if (!validUrl) {
+            _uiState.update {
+                it.copy(
+                    admin = it.admin.copy(
+                        versionError = appContext.getString(R.string.admin_version_error_url),
+                        versionMessage = null,
+                    ),
+                )
+            }
+            return
+        }
+        val key = admin.key.trim()
+        _uiState.update {
+            it.copy(admin = it.admin.copy(versionPublishing = true, versionError = null, versionMessage = null))
+        }
+        viewModelScope.launch {
+            try {
+                adminApi.publishAppVersion(key, versionCode, name, url, notes.trim(), mandatory)
+                val appVersion = adminApi.appVersion(key)
+                _uiState.update {
+                    it.copy(
+                        admin = it.admin.copy(
+                            appVersion = appVersion,
+                            versionPublishing = false,
+                            versionError = null,
+                            versionMessage = appContext.getString(R.string.admin_version_published, name),
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(admin = it.admin.copy(versionPublishing = false, versionError = adminErrorText(e)))
+                }
+            }
+        }
+    }
+
     /** Leaves the admin flow and forgets the key (no persistence). */
     fun adminExit() {
         _uiState.update { it.copy(admin = AdminUiState(), currentScreen = AppScreen.HOME) }
     }
 
+    // ---- 版本更新提醒 (app update) ---------------------------------------------------------
+
+    /**
+     * Fetches the newest advertised version and decides what to show.
+     *
+     * [manual] is the 我的 → 检查更新 tap: it reports 「已是最新版本」 and always re-opens an
+     * optional dialog. A background check is silent when there is nothing new.
+     */
+    fun checkAppUpdate(manual: Boolean = false) {
+        if (_uiState.value.update.checking) return
+        _uiState.update { it.copy(update = it.update.copy(checking = true, message = null)) }
+        viewModelScope.launch {
+            try {
+                val info = appVersionApi.latest()
+                when (AppUpdateEvaluator.evaluate(BuildConfig.VERSION_CODE, info)) {
+                    UpdateDecision.NONE -> _uiState.update {
+                        it.copy(
+                            update = UpdateUiState(
+                                message = if (manual) appContext.getString(R.string.update_latest) else null,
+                            ),
+                        )
+                    }
+
+                    UpdateDecision.OPTIONAL -> _uiState.update { state ->
+                        state.copy(
+                            update = state.update.copy(
+                                info = info,
+                                decision = UpdateDecision.OPTIONAL,
+                                dialogVisible = manual ||
+                                    appUpdateStore.dismissedVersionCode() != info?.versionCode,
+                                checking = false,
+                                message = null,
+                            ),
+                        )
+                    }
+
+                    UpdateDecision.MANDATORY -> _uiState.update { state ->
+                        state.copy(
+                            update = state.update.copy(
+                                info = info,
+                                decision = UpdateDecision.MANDATORY,
+                                dialogVisible = true,
+                                checking = false,
+                                message = null,
+                            ),
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        update = state.update.copy(
+                            checking = false,
+                            message = if (manual) appContext.getString(R.string.update_check_failed) else null,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun checkUpdateManually() = checkAppUpdate(manual = true)
+
+    fun clearUpdateMessage() {
+        if (_uiState.value.update.message != null) {
+            _uiState.update { it.copy(update = it.update.copy(message = null)) }
+        }
+    }
+
+    /** 「稍后」: remember this version and hide the dialog. A mandatory update cannot be dismissed. */
+    fun dismissUpdate() {
+        val update = _uiState.value.update
+        if (update.decision == UpdateDecision.MANDATORY) return
+        update.info?.let { appUpdateStore.dismiss(it.versionCode) }
+        _uiState.update { it.copy(update = it.update.copy(dialogVisible = false)) }
+    }
+
+    /**
+     * Opens the advertised download URL in the browser. A leading `/` is resolved against
+     * [BuildConfig.API_BASE_URL] (the server may publish a relative path); anything else must
+     * already be an absolute http(s) URL.
+     */
+    fun openUpdateDownload() {
+        val advertised = _uiState.value.update.info?.downloadUrl?.trim().orEmpty()
+        val url = if (advertised.startsWith("/")) {
+            BuildConfig.API_BASE_URL.trimEnd('/') + advertised
+        } else {
+            advertised
+        }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            _uiState.update {
+                it.copy(update = it.update.copy(message = appContext.getString(R.string.update_download_invalid)))
+            }
+            return
+        }
+        try {
+            appContext.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (_: ActivityNotFoundException) {
+            _uiState.update {
+                it.copy(update = it.update.copy(message = appContext.getString(R.string.update_open_failed)))
+            }
+        } catch (_: Exception) {
+            _uiState.update {
+                it.copy(update = it.update.copy(message = appContext.getString(R.string.update_open_failed)))
+            }
+        }
+    }
+
     companion object {
         const val SOCIAL_MAX_INPUT = 5000
+
+        /** A 4-point demo route around Taizhou (WGS84), for trying the route UI without a map. */
+        val SAMPLE_ROUTE_POINTS: List<GeoPoint> = listOf(
+            GeoPoint(32.4698, 119.9402, CoordType.WGS84),
+            GeoPoint(32.4745, 119.9455, CoordType.WGS84),
+            GeoPoint(32.4790, 119.9520, CoordType.WGS84),
+            GeoPoint(32.4725, 119.9585, CoordType.WGS84),
+        )
     }
 
     /**

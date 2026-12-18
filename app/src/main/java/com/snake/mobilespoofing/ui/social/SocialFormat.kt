@@ -1,5 +1,6 @@
 package com.snake.mobilespoofing.ui.social
 
+import com.snake.mobilespoofing.social.ConversationDto
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -16,3 +17,23 @@ internal fun formatSocialTime(raw: Long): String {
 
 /** A short unread badge: 99+ above 99. */
 internal fun unreadBadge(count: Int): String = if (count > 99) "99+" else count.toString()
+
+/** Live list filter: match name or last message text; a blank query returns the list unchanged. */
+internal fun filterConversations(
+    conversations: List<ConversationDto>,
+    query: String,
+): List<ConversationDto> {
+    val q = query.trim()
+    if (q.isEmpty()) return conversations
+    return conversations.filter { conversation ->
+        conversation.name.contains(q, ignoreCase = true) ||
+            conversation.lastContent?.contains(q, ignoreCase = true) == true
+    }
+}
+
+/** Stable sort with the pinned conversation ids first; the rest keep their server order. */
+internal fun sortConversationsPinnedFirst(
+    conversations: List<ConversationDto>,
+    pinnedIds: Set<Long>,
+): List<ConversationDto> =
+    conversations.sortedWith(compareByDescending { it.id in pinnedIds })

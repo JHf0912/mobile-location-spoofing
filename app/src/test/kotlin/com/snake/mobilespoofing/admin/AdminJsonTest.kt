@@ -74,4 +74,34 @@ class AdminJsonTest {
         assertEquals("Basic YWRtaW46c2VjcmV0", adminBasicAuth("secret"))
         assertTrue(adminBasicAuth("").startsWith("Basic "))
     }
+
+    @Test
+    fun `parses the admin app-version payload with latest and history`() {
+        val payload = """
+            {
+              "latest": {"versionCode":2,"versionName":"1.1.0","downloadUrl":"https://mobile.uhbijn.icu/download/app.apk","notes":"新版本测试","mandatory":false,"publishedAt":1797563345000},
+              "history": [
+                {"versionCode":2,"versionName":"1.1.0","downloadUrl":"https://mobile.uhbijn.icu/download/app.apk","notes":"新版本测试","mandatory":false,"publishedAt":1797563345000},
+                {"versionCode":1,"versionName":"1.0.0","downloadUrl":"https://mobile.uhbijn.icu/download/app-1.0.0.apk","notes":"","mandatory":true,"publishedAt":1797563000000}
+              ]
+            }
+        """.trimIndent()
+
+        val version = AdminJson.parseAppVersion(payload)!!
+
+        assertEquals(2, version.latest?.versionCode)
+        assertEquals("1.1.0", version.latest?.versionName)
+        assertEquals(1797563345000L, version.latest?.publishedAt)
+        assertEquals(2, version.history.size)
+        assertEquals("1.0.0", version.history[1].versionName)
+        assertTrue(version.history[1].mandatory)
+    }
+
+    @Test
+    fun `admin app-version tolerates null latest and missing history`() {
+        val version = AdminJson.parseAppVersion(org.json.JSONObject("""{"latest":null}"""))!!
+        assertEquals(null, version.latest)
+        assertTrue(version.history.isEmpty())
+        assertEquals(null, AdminJson.parseAppVersion("not json"))
+    }
 }

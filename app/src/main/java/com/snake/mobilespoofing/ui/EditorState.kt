@@ -19,6 +19,8 @@ internal data class EditorSnapshot(
     val routeWaypoints: List<GeoPoint> = emptyList(),
     val travelSpeed: TravelSpeeds = TravelSpeeds.WALKING,
     val endBehavior: EndBehavior = EndBehavior.STOP,
+    val routeSpeedMultiplier: Double = 1.0,
+    val routeDwellSeconds: List<Double> = emptyList(),
 ) {
     companion object {
         /**
@@ -37,6 +39,8 @@ internal fun MainUiState.toEditorSnapshot(): EditorSnapshot = EditorSnapshot(
     routeWaypoints = routeWaypoints,
     travelSpeed = travelSpeed,
     endBehavior = endBehavior,
+    routeSpeedMultiplier = routeSpeedMultiplier,
+    routeDwellSeconds = routeDwellSeconds,
 )
 
 internal fun EditorSnapshot.applyTo(state: MainUiState): MainUiState = state.copy(
@@ -45,6 +49,8 @@ internal fun EditorSnapshot.applyTo(state: MainUiState): MainUiState = state.cop
     routeWaypoints = routeWaypoints,
     travelSpeed = travelSpeed,
     endBehavior = endBehavior,
+    routeSpeedMultiplier = routeSpeedMultiplier,
+    routeDwellSeconds = routeDwellSeconds,
 )
 
 /** Outcome of adding a point to a route under the saved-state cap. */
@@ -77,6 +83,8 @@ internal fun EditorSnapshot.writeTo(handle: SavedStateHandle) {
     handle[EditorStateKeys.MODE] = mode.name
     handle[EditorStateKeys.TRAVEL_SPEED] = travelSpeed.name
     handle[EditorStateKeys.END_BEHAVIOR] = endBehavior.name
+    handle[EditorStateKeys.SPEED_MULTIPLIER] = routeSpeedMultiplier
+    handle[EditorStateKeys.ROUTE_DWELL] = routeDwellSeconds.toDoubleArray()
 
     val point = selectedPoint
     if (point == null) {
@@ -97,6 +105,8 @@ internal fun readEditorSnapshot(handle: SavedStateHandle): EditorSnapshot = edit
     selectedLatitude = handle.readForgiving<Double>(EditorStateKeys.SELECTED_LATITUDE),
     selectedLongitude = handle.readForgiving<Double>(EditorStateKeys.SELECTED_LONGITUDE),
     route = handle.readForgiving<DoubleArray>(EditorStateKeys.ROUTE),
+    speedMultiplier = handle.readForgiving<Double>(EditorStateKeys.SPEED_MULTIPLIER),
+    dwellSeconds = handle.readForgiving<DoubleArray>(EditorStateKeys.ROUTE_DWELL),
 )
 
 /**
@@ -115,6 +125,8 @@ internal object EditorStateKeys {
     const val ROUTE = "editor.route"
     const val TRAVEL_SPEED = "editor.travelSpeed"
     const val END_BEHAVIOR = "editor.endBehavior"
+    const val SPEED_MULTIPLIER = "editor.speedMultiplier"
+    const val ROUTE_DWELL = "editor.routeDwell"
 }
 
 /**
@@ -129,6 +141,8 @@ internal fun editorSnapshot(
     selectedLatitude: Double?,
     selectedLongitude: Double?,
     route: DoubleArray?,
+    speedMultiplier: Double? = null,
+    dwellSeconds: DoubleArray? = null,
 ): EditorSnapshot = EditorSnapshot(
     mode = enumValueOrDefault(modeName, SimulationMode.STATIC),
     selectedPoint = if (
@@ -143,6 +157,10 @@ internal fun editorSnapshot(
     routeWaypoints = decodeRouteWaypoints(route),
     travelSpeed = enumValueOrDefault(travelSpeedName, TravelSpeeds.WALKING),
     endBehavior = enumValueOrDefault(endBehaviorName, EndBehavior.STOP),
+    routeSpeedMultiplier = speedMultiplier
+        ?.takeIf { it.isFinite() && it in 1.0..5.0 }
+        ?: 1.0,
+    routeDwellSeconds = decodeDwellSeconds(dwellSeconds),
 )
 
 /** Waypoints are WGS84: the UI converts at the map boundary, so anything held here is WGS84. */
@@ -166,6 +184,11 @@ internal fun decodeRouteWaypoints(flat: DoubleArray?): List<GeoPoint> {
             }
         }
     }
+}
+
+internal fun decodeDwellSeconds(flat: DoubleArray?): List<Double> {
+    if (flat == null || flat.isEmpty()) return emptyList()
+    return flat.map { value -> if (value.isFinite() && value > 0.0) value else 0.0 }
 }
 
 private inline fun <reified T : Enum<T>> enumValueOrDefault(name: String?, default: T): T =

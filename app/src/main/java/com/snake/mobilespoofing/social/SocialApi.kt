@@ -39,6 +39,12 @@ interface SocialApi {
     /** POST /api/conversations/{id}/members `{nickname}` (owner/admin only) -> `{ok:true}`. */
     suspend fun addMember(token: String, conversationId: Long, nickname: String)
 
+    /** GET /api/conversations/{id}/members -> `{conversation_id,members:[{id,nickname,role}]}` (403 if not a member). */
+    suspend fun listMembers(token: String, conversationId: Long): List<MemberDto>
+
+    /** POST /api/conversations/{id}/leave -> `{ok:true}`. */
+    suspend fun leaveConversation(token: String, conversationId: Long)
+
     /** GET /api/users/search?q= -> `{users:[{id,nickname}]}` (max 20, excludes self). */
     suspend fun searchUsers(token: String, q: String): List<UserDto>
 
@@ -115,6 +121,20 @@ class HttpSocialApi(
             "/api/conversations/$conversationId/members",
             token,
             JSONObject().put("nickname", nickname),
+        ) { SocialJson.parseOk(it) }
+    }
+
+    override suspend fun listMembers(token: String, conversationId: Long): List<MemberDto> =
+        call("GET", "/api/conversations/$conversationId/members", token) {
+            SocialJson.parseMembers(it)
+        }
+
+    override suspend fun leaveConversation(token: String, conversationId: Long) {
+        call(
+            "POST",
+            "/api/conversations/$conversationId/leave",
+            token,
+            JSONObject(),
         ) { SocialJson.parseOk(it) }
     }
 

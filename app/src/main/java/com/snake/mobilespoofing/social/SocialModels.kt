@@ -33,6 +33,17 @@ data class FriendDto(
     val nickname: String,
 )
 
+/**
+ * One row of `GET /api/conversations/{id}/members`.
+ *
+ * [id] is the member's user id; [role] is `owner` / `admin` / `member` (defaults to `member`).
+ */
+data class MemberDto(
+    val id: Long,
+    val nickname: String,
+    val role: String = "member",
+)
+
 /** One row of `GET /api/friends/requests` (pending requests addressed to me). */
 data class FriendRequestDto(
     val id: Long,

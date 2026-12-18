@@ -113,4 +113,34 @@ class ScenarioMappingTest {
                 .currentScenarioPoints(),
         )
     }
+
+    @Test
+    fun `a route row carries its multiplier and stops, trimmed to the waypoint count`() {
+        val values = scenarioEditorValues(
+            modeName = "ROUTE",
+            points = listOf(beijing, shanghai),
+            speedName = "CYCLING",
+            endBehaviorName = "STOP",
+            speedMultiplier = 3.0,
+            dwellSeconds = listOf(5.0, 10.0, 15.0),
+        )
+
+        assertEquals(3.0, values?.speedMultiplier ?: 0.0, 0.0)
+        assertEquals(listOf(5.0, 10.0), values?.dwellSeconds)
+    }
+
+    @Test
+    fun `an out-of-range multiplier falls back to one and a static row drops stops`() {
+        val values = scenarioEditorValues(
+            modeName = "STATIC",
+            points = listOf(beijing),
+            speedName = null,
+            endBehaviorName = null,
+            speedMultiplier = 99.0,
+            dwellSeconds = listOf(5.0),
+        )
+
+        assertEquals(1.0, values?.speedMultiplier ?: 0.0, 0.0)
+        assertEquals(emptyList<Double>(), values?.dwellSeconds)
+    }
 }

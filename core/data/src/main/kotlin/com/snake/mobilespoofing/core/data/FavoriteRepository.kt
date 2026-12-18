@@ -22,19 +22,25 @@ class FavoriteRepository @Inject constructor(private val dao: FavoriteDao) {
                         longitude = row.longitude,
                         coordType = parseCoordType(row.coordType),
                     ),
+                    groupName = row.groupName,
                 )
             }
         }
 
-    suspend fun save(name: String, point: GeoPoint) {
+    suspend fun save(name: String, point: GeoPoint, groupName: String = "") {
         dao.insert(
             FavoriteLocationEntity(
                 name = name,
                 latitude = point.latitude,
                 longitude = point.longitude,
                 coordType = point.coordType.name,
+                groupName = groupName,
             ),
         )
+    }
+
+    suspend fun setGroup(id: Long, groupName: String) {
+        dao.setGroup(id, groupName)
     }
 
     suspend fun delete(id: Long) {

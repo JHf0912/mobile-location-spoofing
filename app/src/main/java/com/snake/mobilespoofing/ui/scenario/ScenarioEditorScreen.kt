@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -53,6 +54,7 @@ import com.snake.mobilespoofing.ui.theme.AppRadius
 import com.snake.mobilespoofing.ui.theme.AppSize
 import com.snake.mobilespoofing.ui.theme.AppSpacing
 import com.snake.mobilespoofing.ui.theme.appColors
+import java.util.Locale
 
 /**
  * Full-screen scenario editor.
@@ -73,6 +75,8 @@ fun ScenarioEditorScreen(
     initialNote: String,
     onTravelSpeedChanged: (TravelSpeeds) -> Unit,
     onEndBehaviorChanged: (EndBehavior) -> Unit,
+    onRouteSpeedMultiplierChanged: (Double) -> Unit,
+    onRouteDwellEachChanged: (Double) -> Unit,
     onSave: (name: String, note: String) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
@@ -83,6 +87,8 @@ fun ScenarioEditorScreen(
     var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
     var note by rememberSaveable(initialNote) { mutableStateOf(initialNote) }
     var touched by rememberSaveable { mutableStateOf(false) }
+    // One "hold at every waypoint" value; the state stores the expanded per-waypoint list.
+    var dwellText by rememberSaveable { mutableStateOf(initialDwellText(state.routeDwellSeconds)) }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -255,6 +261,93 @@ fun ScenarioEditorScreen(
                 }
             }
 
+            if (state.mode == SimulationMode.ROUTE) item(key = "scenario-speed-multiplier") {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.scenario_speed_multiplier),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.muted,
+                        )
+                        Text(
+                            text = String.format(Locale.ROOT, "×%.1f", state.routeSpeedMultiplier),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.ink,
+                        )
+                    }
+                    Slider(
+                        value = state.routeSpeedMultiplier.toFloat(),
+                        onValueChange = { onRouteSpeedMultiplierChanged(it.toDouble()) },
+                        valueRange = 1f..5f,
+                        steps = 7,
+                    )
+                    Text(
+                        text = stringResource(R.string.scenario_speed_multiplier_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                }
+            }
+
+            if (state.mode == SimulationMode.ROUTE) item(key = "scenario-dwell") {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                    SectionHeader(title = stringResource(R.string.scenario_dwell_label))
+                    OutlinedTextField(
+                        value = dwellText,
+                        onValueChange = { raw ->
+                            dwellText = raw.filter { it.isDigit() || it == '.' }.take(6)
+                            onRouteDwellEachChanged(dwellText.toDoubleOrNull() ?: 0.0)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.scenario_dwell_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(AppRadius.chip),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = colors.surface,
+                            unfocusedContainerColor = colors.surface,
+                            focusedBorderColor = colors.accentCyan,
+                            unfocusedBorderColor = colors.hairline,
+                            focusedTextColor = colors.ink,
+                            unfocusedTextColor = colors.ink,
+                            focusedPlaceholderColor = colors.muted,
+                            unfocusedPlaceholderColor = colors.muted,
+                            cursorColor = colors.accentCyan,
+                        ),
+                    )
+                    Text(
+                        text = stringResource(R.string.scenario_dwell_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                }
+            }
+
+            if (state.mode == SimulationMode.ROUTE) item(key = "scenario-route-summary") {
+                val summary = routeSummary(
+                    points = state.routeWaypoints,
+                    travelSpeed = state.travelSpeed,
+                    endBehavior = state.endBehavior,
+                    speedMultiplier = state.routeSpeedMultiplier,
+                    dwellSeconds = state.routeDwellSeconds,
+                )
+                if (summary != null) {
+                    Text(
+                        text = routeSummaryText(summary),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = colors.ink,
+                    )
+                }
+            }
+
             item(key = "scenario-actions") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -387,4 +480,10 @@ private fun ScenarioChoiceChip(
             color = if (selected) colors.ink else colors.muted,
         )
     }
+}
+
+/** Seeds the single dwell field from a stored per-waypoint list (blank when there is no hold). */
+private fun initialDwellText(stops: List<Double>): String {
+    val first = stops.firstOrNull { it.isFinite() && it > 0.0 } ?: return ""
+    return if (first % 1.0 == 0.0) first.toInt().toString() else first.toString()
 }

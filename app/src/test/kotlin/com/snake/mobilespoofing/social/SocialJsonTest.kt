@@ -84,6 +84,28 @@ class SocialJsonTest {
     }
 
     @Test
+    fun `parseMembers reads id nickname and role with a member default`() {
+        val body = """
+            {"conversation_id":5,"members":[
+              {"id":1,"nickname":"bob","role":"owner"},
+              {"id":2,"nickname":"carol","role":"admin"},
+              {"id":3,"nickname":"dave"}
+            ]}
+        """.trimIndent()
+
+        assertEquals(
+            listOf(
+                MemberDto(1L, "bob", "owner"),
+                MemberDto(2L, "carol", "admin"),
+                MemberDto(3L, "dave", "member"),
+            ),
+            SocialJson.parseMembers(body),
+        )
+        assertTrue(SocialJson.parseMembers("{}").isEmpty())
+        assertTrue(SocialJson.parseMembers(null).isEmpty())
+    }
+
+    @Test
     fun `parseOk reads acknowledgements`() {
         assertTrue(SocialJson.parseOk("""{"ok":true}"""))
         assertFalse(SocialJson.parseOk("""{"ok":false}"""))

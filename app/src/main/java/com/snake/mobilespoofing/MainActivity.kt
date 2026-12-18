@@ -29,9 +29,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.snake.mobilespoofing.ui.AppScreen
 import com.snake.mobilespoofing.ui.AppTab
 import com.snake.mobilespoofing.ui.AppTabShell
+import com.snake.mobilespoofing.ui.DeepLinkParser
 import com.snake.mobilespoofing.ui.MainActions
 import com.snake.mobilespoofing.ui.MainScreen
 import com.snake.mobilespoofing.ui.MainViewModel
+import com.snake.mobilespoofing.ui.PendingLocationAction
+import com.snake.mobilespoofing.ui.SimulationMode
 import com.snake.mobilespoofing.ui.admin.AdminScreen
 import com.snake.mobilespoofing.ui.ai.AiAssistantScreen
 import com.snake.mobilespoofing.ui.account.LoginScreen
@@ -41,20 +44,44 @@ import com.snake.mobilespoofing.ui.scenario.ScenarioFlow
 import com.snake.mobilespoofing.ui.social.ChatRoomScreen
 import com.snake.mobilespoofing.ui.social.FriendsScreen
 import com.snake.mobilespoofing.ui.theme.MockLocationTheme
+import com.snake.mobilespoofing.ui.update.UpdateDialog
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<MainViewModel>()
 
+    /**
+     * A deep link / share action waiting to be applied once the Compose tree is ready. Parsed in
+     * [onCreate] (cold start) and [onNewIntent] (`singleTop` re-delivery), then consumed by
+     * [AppRoot]. Kept off the saved state on purpose: a configuration change must not replay it.
+     */
+    private var pendingAction by mutableStateOf<PendingLocationAction?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // A fresh launch reads the intent; a recreation after rotation restores `pendingAction` as
+        // null (the Compose state was already consumed), so the action is not applied twice.
+        if (savedInstanceState == null) {
+            pendingAction = parseIntentAction(intent)
+        }
         setContent {
             MockLocationTheme {
-                AppRoot(viewModel)
+                AppRoot(
+                    viewModel = viewModel,
+                    pendingAction = pendingAction,
+                    onPendingActionHandled = ::consumePendingAction,
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // `singleTop` delivers a second link here instead of recreating the activity.
+        setIntent(intent)
+        pendingAction = parseIntentAction(intent)
     }
 
     override fun onResume() {
@@ -63,6 +90,31 @@ class MainActivity : ComponentActivity() {
         // activity is backgrounded. Without this refresh, returning from Developer Options left
         // canMock=false and the Start button blocked until the process was restarted.
         viewModel.refreshCapabilities()
+    }
+
+    private fun parseIntentAction(intent: Intent?): PendingLocationAction? {
+        if (intent == null) return null
+        return DeepLinkParser.parseIntent(
+            action = intent.action,
+            uri = intent.dataString,
+            routeJson = intent.getStringExtra(DeepLinkParser.EXTRA_ROUTE_JSON),
+            sharedText = if (intent.action == Intent.ACTION_SEND) {
+                intent.getStringExtra(Intent.EXTRA_TEXT)
+            } else {
+                null
+            },
+        )
+    }
+
+    /** Clears both the UI flag and the delivered intent so a later restore cannot replay it. */
+    private fun consumePendingAction() {
+        pendingAction = null
+        intent?.let { delivered ->
+            delivered.action = null
+            delivered.data = null
+            delivered.removeExtra(DeepLinkParser.EXTRA_ROUTE_JSON)
+            delivered.removeExtra(Intent.EXTRA_TEXT)
+        }
     }
 }
 
@@ -75,10 +127,47 @@ class MainActivity : ComponentActivity() {
  * (the tab that opened it). Keeping the tab in state lets AI actions (OpenTab) switch it too.
  */
 @Composable
-private fun AppRoot(viewModel: MainViewModel) {
+private fun AppRoot(
+    viewModel: MainViewModel,
+    pendingAction: PendingLocationAction? = null,
+    onPendingActionHandled: () -> Unit = {},
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val screen = uiState.currentScreen
     val context = LocalContext.current
+
+    // Applied once the tree exists. The action is a closed set (set point / set route / share), so
+    // nothing beyond these three editor operations can be driven from a link.
+    LaunchedEffect(pendingAction) {
+        when (val action = pendingAction) {
+            null -> Unit
+
+            is PendingLocationAction.SetPoint -> {
+                viewModel.onModeChanged(SimulationMode.STATIC)
+                viewModel.selectWgsPoint(action.point.latitude, action.point.longitude)
+                viewModel.onTabSelected(AppTab.LOCATION)
+                // A deep link / share may only *prepare* a session, never start one silently: the
+                // user must see the point on the map and tap 开始模拟 themselves. (The `start=1`
+                // hint is parsed for compatibility but deliberately has no effect.)
+                viewModel.showMessage(R.string.msg_deeplink_tap_start)
+                onPendingActionHandled()
+            }
+
+            is PendingLocationAction.SetRoute -> {
+                viewModel.setWgsRoute(action.points)
+                viewModel.onTabSelected(AppTab.LOCATION)
+                onPendingActionHandled()
+            }
+
+            is PendingLocationAction.SharedPoint -> {
+                viewModel.onModeChanged(SimulationMode.STATIC)
+                viewModel.selectWgsPoint(action.point.latitude, action.point.longitude)
+                viewModel.onTabSelected(AppTab.LOCATION)
+                viewModel.showMessage(R.string.msg_deeplink_point_set)
+                onPendingActionHandled()
+            }
+        }
+    }
 
     // Used by the AI assistant's permission row. The main screen keeps its own launcher because
     // it is composed only on HOME.
@@ -112,6 +201,9 @@ private fun AppRoot(viewModel: MainViewModel) {
             onUpdateScenario = viewModel::updateScenario,
             onTravelSpeedChanged = viewModel::onTravelSpeedChanged,
             onEndBehaviorChanged = viewModel::onEndBehaviorChanged,
+            onRouteSpeedMultiplierChanged = viewModel::onRouteSpeedMultiplierChanged,
+            onRouteDwellEachChanged = viewModel::onRouteDwellEachChanged,
+            onImportRouteFile = viewModel::importRouteFile,
             onMessageShown = viewModel::clearMessage,
         )
 
@@ -168,6 +260,13 @@ private fun AppRoot(viewModel: MainViewModel) {
             },
             onAddMember = viewModel::addSocialMember,
             onClearActionMessage = viewModel::clearSocialActionMessage,
+            onReplyTo = viewModel::setSocialReplyTo,
+            onTranslate = viewModel::translateSocialMessage,
+            onRetrySend = viewModel::retrySendSocialMessage,
+            onOpenMembers = viewModel::openSocialMembers,
+            onCloseMembers = viewModel::closeSocialMembers,
+            onReloadMembers = viewModel::loadSocialMembers,
+            onLeaveGroup = viewModel::leaveSocialConversation,
         )
 
         AppScreen.FRIENDS -> FriendsScreen(
@@ -190,6 +289,18 @@ private fun AppRoot(viewModel: MainViewModel) {
             onRefresh = viewModel::adminRefresh,
             onSetBlocked = viewModel::adminSetBlocked,
             onExit = viewModel::adminExit,
+            onLoadAppVersion = viewModel::loadAdminAppVersion,
+            onPublishVersion = viewModel::publishAdminAppVersion,
+        )
+    }
+
+    // 版本更新提醒: hosted at the root so it covers every screen, including admin.
+    if (uiState.update.dialogVisible) {
+        UpdateDialog(
+            state = uiState.update,
+            currentVersionName = BuildConfig.VERSION_NAME,
+            onDownload = viewModel::openUpdateDownload,
+            onDismiss = viewModel::dismissUpdate,
         )
     }
 }
@@ -249,9 +360,13 @@ internal fun MainRoute(
             onModeChanged = viewModel::onModeChanged,
             onTravelSpeedChanged = viewModel::onTravelSpeedChanged,
             onEndBehaviorChanged = viewModel::onEndBehaviorChanged,
+            onRouteSpeedMultiplierChanged = viewModel::onRouteSpeedMultiplierChanged,
             onUndoWaypoint = viewModel::onUndoLastWaypoint,
             onClearRoute = viewModel::onClearRoute,
-            onSaveFavorite = { name, onSaved -> viewModel.saveFavorite(name, onSaved) },
+            onLoadSampleRoute = viewModel::loadSampleRoute,
+            onSelectWgsPoint = viewModel::selectWgsPoint,
+            onSearchRegions = viewModel::searchRegions,
+            onSaveFavorite = { name, group, onSaved -> viewModel.saveFavorite(name, group, onSaved) },
             onRemoveFavorite = viewModel::removeFavorite,
             onPickFavorite = viewModel::pickFavorite,
             onStart = viewModel::startMock,

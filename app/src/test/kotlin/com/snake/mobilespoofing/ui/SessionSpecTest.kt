@@ -218,4 +218,32 @@ class SessionSpecTest {
         assertEquals(MovementSpec.Static(beijing), buildMovementSpec(runnable))
         assertNull(buildMovementSpec(notRunnable))
     }
+
+    @Test
+    fun `a route carries the playback multiplier and declared dwells into the spec`() {
+        val state = MainUiState(
+            mode = SimulationMode.ROUTE,
+            routeWaypoints = listOf(beijing, shanghai),
+            routeSpeedMultiplier = 2.5,
+            routeDwellSeconds = listOf(4.0, 6.0),
+        )
+
+        val spec = buildMovementSpec(state) as MovementSpec.RouteSpec
+        assertEquals(2.5, spec.speedMultiplier, 0.0)
+        assertEquals(listOf(4.0, 6.0), spec.dwellSeconds)
+    }
+
+    @Test
+    fun `stale dwell entries beyond the live waypoint count are trimmed`() {
+        // The user removed a waypoint after setting stops; RouteMovementSource would reject a
+        // longer dwell list, so buildMovementSpec must trim instead of failing the start.
+        val state = MainUiState(
+            mode = SimulationMode.ROUTE,
+            routeWaypoints = listOf(beijing, shanghai),
+            routeDwellSeconds = listOf(1.0, 2.0, 3.0),
+        )
+
+        val spec = buildMovementSpec(state) as MovementSpec.RouteSpec
+        assertEquals(listOf(1.0, 2.0), spec.dwellSeconds)
+    }
 }

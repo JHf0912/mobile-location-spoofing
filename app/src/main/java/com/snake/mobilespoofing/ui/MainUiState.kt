@@ -31,6 +31,16 @@ data class MainUiState(
     val routeWaypoints: List<GeoPoint> = emptyList(),
     val travelSpeed: TravelSpeeds = TravelSpeeds.WALKING,
     val endBehavior: EndBehavior = EndBehavior.STOP,
+    /**
+     * Route playback speed multiplier (1.0 = the chosen [travelSpeed]). Applies to the route that
+     * is currently running and is persisted with a saved scenario.
+     */
+    val routeSpeedMultiplier: Double = 1.0,
+    /**
+     * Per-waypoint dwell, in seconds, indexed like [routeWaypoints]. A shorter/empty list means no
+     * hold at the missing entries. Kept as a list so an imported scenario keeps its exact stops.
+     */
+    val routeDwellSeconds: List<Double> = emptyList(),
     val session: SessionState = SessionState.Idle,
     val favorites: List<FavoriteItem> = emptyList(),
     /** Saved scenarios, newest-updated first (room `ORDER BY updated_at DESC`). */
@@ -55,6 +65,8 @@ data class MainUiState(
     val social: SocialUiState = SocialUiState(),
     /** State of the 管理入口 (admin) flow. */
     val admin: AdminUiState = AdminUiState(),
+    /** State of the 版本更新提醒 (app update) flow. */
+    val update: UpdateUiState = UpdateUiState(),
     /** Current bottom tab. Kept here so AI actions (OpenTab) and the state summary can see it. */
     val currentTab: AppTab = AppTab.AI,
     /** Current secondary page shown above the shell. */

@@ -2,6 +2,8 @@ package com.snake.mobilespoofing.admin
 
 import com.snake.mobilespoofing.BuildConfig
 import com.snake.mobilespoofing.net.httpCall
+import com.snake.mobilespoofing.update.AdminAppVersion
+import com.snake.mobilespoofing.update.AppVersionJson
 import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,11 +46,22 @@ data class AdminStatsDto(
  *  - `GET  /admin/api/stats`                 -> [AdminStatsDto]
  *  - `POST /admin/api/users/{id}/block`      -> `{ok:true}` (404 when there is no such user)
  *  - `POST /admin/api/users/{id}/unblock`    -> `{ok:true}`
+ *  - `GET  /admin/api/app-version`           -> [AdminAppVersion] (latest + history)
+ *  - `POST /admin/api/app-version`           -> `{ok:true}` (publishes a new version)
  */
 interface AdminApi {
     suspend fun stats(key: String): AdminStatsDto
     suspend fun blockUser(key: String, userId: Long)
     suspend fun unblockUser(key: String, userId: Long)
+    suspend fun appVersion(key: String): AdminAppVersion
+    suspend fun publishAppVersion(
+        key: String,
+        versionCode: Int,
+        versionName: String,
+        downloadUrl: String,
+        notes: String,
+        mandatory: Boolean,
+    )
 }
 
 /** A failed admin API call. [status] 401/403 means the admin key is wrong. */
@@ -95,6 +108,11 @@ object AdminJson {
         createdAt = json.longFlexible("created_at"),
     )
 
+    /** `GET /admin/api/app-version` -> latest + history (delegates to the tolerant version parser). */
+    fun parseAppVersion(text: String): AdminAppVersion? = AppVersionJson.parseAdmin(text)
+
+    fun parseAppVersion(json: JSONObject): AdminAppVersion? = AppVersionJson.parseAdmin(json)
+
     private inline fun <T> JSONArray?.mapObjects(transform: (JSONObject) -> T): List<T> {
         if (this == null) return emptyList()
         val out = ArrayList<T>(length())
@@ -136,16 +154,41 @@ class HttpAdminApi(
         call("POST", "/admin/api/users/$userId/unblock", key) { }
     }
 
+    override suspend fun appVersion(key: String): AdminAppVersion =
+        call("GET", "/admin/api/app-version", key) { body ->
+            AppVersionJson.parseAdmin(body)
+                ?: throw IllegalStateException("invalid app version response")
+        }
+
+    override suspend fun publishAppVersion(
+        key: String,
+        versionCode: Int,
+        versionName: String,
+        downloadUrl: String,
+        notes: String,
+        mandatory: Boolean,
+    ) {
+        val payload = JSONObject().apply {
+            put("versionCode", versionCode)
+            put("versionName", versionName)
+            put("downloadUrl", downloadUrl)
+            put("notes", notes)
+            put("mandatory", mandatory)
+        }.toString()
+        call("POST", "/admin/api/app-version", key, body = payload) { }
+    }
+
     private suspend fun <T> call(
         method: String,
         path: String,
         key: String,
+        body: String? = null,
         parse: (String) -> T,
     ): T = httpCall(
         method = method,
         url = baseUrl.trim().trimEnd('/') + path,
         headers = mapOf("Authorization" to adminBasicAuth(key)),
-        body = if (method == "POST") "{}" else null,
+        body = body ?: if (method == "POST") "{}" else null,
         onError = { status, message -> AdminApiException(status, message) },
         parse = parse,
     )

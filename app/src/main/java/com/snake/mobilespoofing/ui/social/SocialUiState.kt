@@ -3,6 +3,7 @@ package com.snake.mobilespoofing.ui.social
 import com.snake.mobilespoofing.social.ConversationDto
 import com.snake.mobilespoofing.social.FriendDto
 import com.snake.mobilespoofing.social.FriendRequestDto
+import com.snake.mobilespoofing.social.MemberDto
 import com.snake.mobilespoofing.social.MessageDto
 import com.snake.mobilespoofing.social.UserDto
 
@@ -18,6 +19,12 @@ data class SocialUiState(
     val conversationsLoading: Boolean = false,
     val conversationsError: String? = null,
     val conversationsLoaded: Boolean = false,
+    /** Live filter for the list (matches name / lastContent). */
+    val conversationQuery: String = "",
+    /** Conversation ids the user pinned (local preference, pinned ones sort first). */
+    val pinnedConversationIds: Set<Long> = emptySet(),
+    /** Conversation ids the user muted (no unread badge, shows 免打扰). */
+    val mutedConversationIds: Set<Long> = emptySet(),
 
     // ChatRoomScreen
     val activeConversationId: Long? = null,
@@ -29,6 +36,22 @@ data class SocialUiState(
     val messagesError: String? = null,
     val input: String = "",
     val sending: Boolean = false,
+    /** The text of a failed send, kept so the composer can offer 发送失败，点击重试. */
+    val sendFailedText: String? = null,
+    /** The message the composer will quote when the next send goes out. */
+    val replyTo: MessageDto? = null,
+    /** message id -> translated text (from the LLM), shown under the bubble. */
+    val translations: Map<Long, String> = emptyMap(),
+    /** Message id currently being translated (null when idle). */
+    val translatingId: Long? = null,
+    /** Unread count the conversation had when it was opened (drives the 以下为未读 divider). */
+    val unreadAtOpen: Int = 0,
+
+    // Group members
+    val members: List<MemberDto> = emptyList(),
+    val membersLoading: Boolean = false,
+    val membersError: String? = null,
+    val showMembers: Boolean = false,
 
     // FriendsScreen
     val friends: List<FriendDto> = emptyList(),

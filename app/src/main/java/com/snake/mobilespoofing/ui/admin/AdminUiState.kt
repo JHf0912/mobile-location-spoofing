@@ -1,6 +1,7 @@
 package com.snake.mobilespoofing.ui.admin
 
 import com.snake.mobilespoofing.admin.AdminStatsDto
+import com.snake.mobilespoofing.update.AdminAppVersion
 
 /**
  * State of the 管理入口 (admin) flow, held in [com.snake.mobilespoofing.ui.MainUiState].
@@ -20,4 +21,9 @@ data class AdminUiState(
     val error: String? = null,
     val busyUserId: Long? = null,
     val actionError: String? = null,
+    /** The 版本管理 snapshot (latest + history); null until [loadAdminAppVersion] answers. */
+    val appVersion: AdminAppVersion? = null,
+    val versionPublishing: Boolean = false,
+    val versionError: String? = null,
+    val versionMessage: String? = null,
 )
