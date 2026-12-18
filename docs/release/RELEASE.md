@@ -1,0 +1,44 @@
+# 版本发布记录与流程
+
+> 当前发布规则：`0.1.x`，每次只把最后一位 +1（0.1.3 → 0.1.4 → 0.1.5 …）。
+> `versionCode` 每次发布严格 +1，用于 App 的更新判断；`versionName` 用于展示。
+> **所有发布必须经用户明确同意后，才能上传 APK 和写线上版本接口；未经同意只构建、不发布。**
+
+## 版本记录
+
+| versionName | versionCode | 日期 | commit | APK sha256 | 更新说明 |
+|---|---|---|---|---|---|
+| 0.1.3 | 3 | 2026-12-18 | 待发布 | `1D3599D16EAC244B47709BB2341A0046AB49CC41CB41D400A1D4E335D7648AD5`（59,582,162 B） | 豆包式 AI 输入区：拍照/相册/文件、按住说话、键盘切换、附件与多模态发送 |
+
+## 发布流程
+
+1. 构建与门禁：
+   ```
+   $env:JAVA_HOME='C:\Users\26775\.jdks\openjdk-24.0.1'
+   .\gradlew.bat verify lint
+   .\gradlew.bat :app:assembleDebug
+   Get-FileHash app\build\outputs\apk\debug\app-debug.apk -Algorithm SHA256
+   ```
+2. 把版本号、versionCode、更新说明、APK 大小和 sha256 发给用户，等待「同意发布」。
+3. 备份并上传 APK（不打印任何密钥）：
+   - 服务器目录 `/home/ubuntu/mobile-location-spoofing/releases/`
+   - 保留 `app-<versionName>.apk`，并更新 `app.apk`（`GET /download/app.apk`）。
+   - 改 `app.db` 前先备份。
+4. 发布版本信息（Caddy Basic Auth 保护，凭据不写入仓库）：
+   ```
+   POST /admin/api/app-version
+   {"versionCode":3,"versionName":"0.1.3",
+    "downloadUrl":"https://mobile.uhbijn.icu/download/app.apk",
+    "notes":"...","mandatory":false}
+   ```
+5. 验证：
+   - `GET /api/app/version` 返回刚发布的 versionCode/versionName；
+   - `GET /download/app.apk` 返回 200，sha256 与上传一致；
+   - 旧版本 App 启动弹出「发现新版本」，能打开下载链接。
+6. 回滚：不删除历史；发布一个 versionCode 更高的版本、下载地址指回上一版 APK 即可向前覆盖。
+
+## 约束
+
+- 不改 `server.py` 的 `127.0.0.1:3440` 绑定，不绕过 Caddy HTTPS。
+- 不把管理员/LLM 密钥写进仓库或文档。
+- 发布后补全本表（commit、sha256、说明）。
