@@ -11,6 +11,7 @@
 | 0.1.3 | 3 | 2026-12-18 | `8f76938` | `1D3599D16EAC244B47709BB2341A0046AB49CC41CB41D400A1D4E335D7648AD5`（59,582,162 B） | 豆包式 AI 输入区：拍照/相册/文件、按住说话、键盘切换、附件与多模态发送。**已发布**（用户同意后，2026-12-18 14:04 +08；服务器文件 `releases/app-0.1.3.apk` 与 `app.apk`；`GET /api/app/version` latest=vc3；`/download/app.apk` 200 且 sha256 一致） |
 | 0.1.4 | 4 | 2026-12-18 | `e01f8c3` | `175FE07748FFE66F5D51D44AB3AC0649DDF43475D7FE8C24E3A1F4C97882CAEB`（59,903,550 B） | UX 修复：键盘贴合（IME 时隐藏底部 Tab）、高德 POI 地点搜索+详细地址、user_code 可自选 ID/按 ID 搜、我的头像连接状态绿红点（删除状态卡）。**已发布**（用户同意后，2026-12-18 20:22 +08；服务器文件 `releases/app-0.1.4.apk` 与 `app.apk`；`GET /api/app/version` latest=vc4；`/download/app.apk` 200 且 size 59,903,550 / sha256 一致） |
 | 0.1.5 | 5 | 2026-12-22 | `c0079f8` | `2668C4279494B4A36174C42B34068BF6EA89BEDBAD26AD6F55A557104101D7F4`（62,009,261 B） | 更新改为 App 内下载 APK + 系统安装器（进度、取消下载、未知来源权限引导、HTTPS-only + 重定向同域、APK 包名/版本/签名校验）。**已发布**（用户同意后，2026-12-22 18:22 +08；服务器文件 `releases/app-0.1.5.apk` 与 `app.apk`；`GET /api/app/version` latest=vc5；`/download/app.apk` 200 且 size 62,009,261 / sha256 一致） |
+| 0.1.6 | 6 | 2026-12-22 | `cc15d62` | `6CF1A617BC37C2C924975822D02C8CC2E13958A3B8100E9F4E2E6B14013C3BA9`（43,847,896 B） | 社交体验改版：通讯录/新的朋友/添加朋友重做，发起聊天与群聊多选，联系人与消息头像、精简聊天列表与时间格式，昵称 30 天限改一次，头像上传/更换。**已发布**（用户要求上线后，2026-12-22 21:41 +08；服务器 `releases/app-0.1.6.apk` + `app.apk`；`GET /api/app/version` latest=vc6；`/download/app.apk` 200 且 size 43,847,896 / sha256 一致；沿用 v0.1.5 的 Android Debug 证书，可覆盖更新） |
 
 ## 发布流程
 
