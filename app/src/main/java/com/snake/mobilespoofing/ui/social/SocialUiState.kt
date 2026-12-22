@@ -60,9 +60,15 @@ data class SocialUiState(
     val friendsError: String? = null,
     val userQuery: String = "",
     val userResults: List<UserDto> = emptyList(),
+    /** Users already sent a friend request to in this session (drives the 已发送 state). */
+    val sentFriendRequestIds: Set<Long> = emptySet(),
     val searching: Boolean = false,
     val searchError: String? = null,
     val actionMessage: String? = null,
+
+    // 编辑资料（昵称 / 头像）
+    val profileSaving: Boolean = false,
+    val avatarUploading: Boolean = false,
 ) {
     val isGroup: Boolean get() = activeConversationType == "group"
 }

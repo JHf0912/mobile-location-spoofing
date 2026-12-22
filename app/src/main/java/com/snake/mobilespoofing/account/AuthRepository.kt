@@ -46,6 +46,27 @@ class AuthRepository @Inject constructor(
         return user
     }
 
+    /** Changes the nickname (server enforces a rolling 30-day cooldown) and refreshes the cache. */
+    suspend fun updateNickname(token: String, nickname: String): AuthUser {
+        val user = api.updateNickname(token, nickname)
+        if (sessionStore.load()?.token == token) sessionStore.updateUser(user)
+        return user
+    }
+
+    /** Uploads a compressed avatar; the server stores it and returns the refreshed user. */
+    suspend fun uploadAvatar(token: String, imageBytes: ByteArray): AuthUser {
+        val user = api.uploadAvatar(token, imageBytes)
+        if (sessionStore.load()?.token == token) sessionStore.updateUser(user)
+        return user
+    }
+
+    /** Removes the custom avatar; the server returns the user with an empty avatarUrl. */
+    suspend fun removeAvatar(token: String): AuthUser {
+        val user = api.removeAvatar(token)
+        if (sessionStore.load()?.token == token) sessionStore.updateUser(user)
+        return user
+    }
+
     /**
      * Revokes the current session on the server, then clears it locally. If the network call
      * fails the local session is still cleared (the user is logged out on this device).

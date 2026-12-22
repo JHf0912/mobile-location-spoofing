@@ -43,6 +43,23 @@ class AccountJsonTest {
     }
 
     @Test
+    fun `parseMe reads avatar and nickname cooldown fields`() {
+        val user = AccountJson.parseMe(
+            """{"user":{"user_id":7,"nickname":"alice","user_code":"u000007","avatar_url":"/avatars/7.webp?v=3","nickname_updated_at":1797943000,"nickname_next_change_at":1800535000}}""",
+        )
+
+        assertEquals("/avatars/7.webp?v=3", user!!.avatarUrl)
+        assertEquals(1797943000L, user.nicknameUpdatedAt)
+        assertEquals(1800535000L, user.nicknameNextChangeAt)
+    }
+
+    @Test
+    fun `serializeUser keeps avatar and nickname cooldown through a round trip`() {
+        val user = AuthUser(9, "bob", "u000009", "/avatars/9.png", 100L, 2592100L)
+        assertEquals(user, AccountJson.parseUser(AccountJson.serializeUser(user)))
+    }
+
+    @Test
     fun `user_code tolerates camelCase and defaults blank when missing`() {
         assertEquals(
             "u000009",

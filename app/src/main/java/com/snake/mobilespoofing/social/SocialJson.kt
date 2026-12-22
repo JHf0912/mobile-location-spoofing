@@ -24,6 +24,7 @@ object SocialJson {
         lastAt = json.longOrNull("last_at"),
         unread = json.longOrZero("unread").toInt(),
         lastReadId = json.longOrZero("last_read_id"),
+        avatarUrl = json.stringOrEmpty("avatar_url"),
     )
 
     fun parseConversations(body: String?): List<ConversationDto> =
@@ -38,6 +39,7 @@ object SocialJson {
         kind = json.stringOrEmpty("kind").ifBlank { "text" },
         content = json.stringOrEmpty("content"),
         createdAt = json.longOrZero("created_at"),
+        senderAvatarUrl = json.stringOrEmpty("sender_avatar_url"),
     )
 
     fun parseMessages(body: String?): List<MessageDto> =
@@ -51,6 +53,8 @@ object SocialJson {
     fun parseFriend(json: JSONObject): FriendDto = FriendDto(
         id = json.longOrZero("id"),
         nickname = json.stringOrEmpty("nickname"),
+        userCode = json.stringOrEmpty("user_code"),
+        avatarUrl = json.stringOrEmpty("avatar_url"),
     )
 
     fun parseFriends(body: String?): List<FriendDto> =
@@ -61,6 +65,8 @@ object SocialJson {
         fromId = json.longOrZero("from_id"),
         fromNickname = json.stringOrEmpty("from_nickname"),
         createdAt = json.longOrZero("created_at"),
+        fromUserCode = json.stringOrEmpty("from_user_code"),
+        avatarUrl = json.stringOrEmpty("avatar_url"),
     )
 
     fun parseFriendRequests(body: String?): List<FriendRequestDto> =
@@ -72,6 +78,7 @@ object SocialJson {
         id = json.longOrZero("id"),
         nickname = json.stringOrEmpty("nickname"),
         role = json.stringOrEmpty("role").ifBlank { "member" },
+        avatarUrl = json.stringOrEmpty("avatar_url"),
     )
 
     fun parseMembers(body: String?): List<MemberDto> =
@@ -84,6 +91,7 @@ object SocialJson {
         nickname = json.stringOrEmpty("nickname"),
         // `user_code` on the wire; tolerate camelCase and default to "" when absent/blank.
         userCode = json.stringOrEmpty("user_code").ifBlank { json.stringOrEmpty("userCode") }.trim(),
+        avatarUrl = json.stringOrEmpty("avatar_url"),
     )
 
     fun parseUsers(body: String?): List<UserDto> =

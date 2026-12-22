@@ -39,10 +39,14 @@ import com.snake.mobilespoofing.ui.admin.AdminScreen
 import com.snake.mobilespoofing.ui.ai.AiAssistantScreen
 import com.snake.mobilespoofing.ui.account.LoginScreen
 import com.snake.mobilespoofing.ui.account.RegisterScreen
+import com.snake.mobilespoofing.ui.account.EditProfileScreen
 import com.snake.mobilespoofing.ui.history.HistoryScreen
 import com.snake.mobilespoofing.ui.scenario.ScenarioFlow
 import com.snake.mobilespoofing.ui.social.ChatRoomScreen
-import com.snake.mobilespoofing.ui.social.FriendsScreen
+import com.snake.mobilespoofing.ui.social.AddFriendScreen
+import com.snake.mobilespoofing.ui.social.ContactsScreen
+import com.snake.mobilespoofing.ui.social.NewChatScreen
+import com.snake.mobilespoofing.ui.social.NewGroupScreen
 import com.snake.mobilespoofing.ui.theme.MockLocationTheme
 import com.snake.mobilespoofing.ui.update.UpdateDialog
 import dagger.hilt.android.AndroidEntryPoint
@@ -178,7 +182,11 @@ private fun AppRoot(
     }
 
     BackHandler(enabled = screen != AppScreen.HOME) {
-        if (screen == AppScreen.ADMIN) viewModel.adminExit() else viewModel.navigateTo(AppScreen.HOME)
+        when (screen) {
+            AppScreen.ADMIN -> viewModel.adminExit()
+            AppScreen.ADD_FRIEND -> viewModel.navigateTo(AppScreen.FRIENDS)
+            else -> viewModel.navigateTo(AppScreen.HOME)
+        }
     }
 
     when (screen) {
@@ -269,17 +277,48 @@ private fun AppRoot(
             onLeaveGroup = viewModel::leaveSocialConversation,
         )
 
-        AppScreen.FRIENDS -> FriendsScreen(
+        AppScreen.FRIENDS -> ContactsScreen(
             uiState = uiState,
             onBack = { viewModel.navigateTo(AppScreen.HOME) },
             onReload = viewModel::loadSocialFriends,
-            onQueryChange = viewModel::onSocialUserQueryChange,
-            onSearch = viewModel::searchSocialUsers,
-            onSendFriendRequest = viewModel::sendSocialFriendRequest,
             onAcceptRequest = viewModel::acceptSocialFriendRequest,
             onOpenFriend = viewModel::createSocialDm,
-            onCreateGroup = viewModel::createSocialGroup,
+            onOpenAddFriend = { viewModel.navigateTo(AppScreen.ADD_FRIEND) },
             onClearActionMessage = viewModel::clearSocialActionMessage,
+        )
+
+        AppScreen.ADD_FRIEND -> AddFriendScreen(
+            uiState = uiState,
+            onBack = { viewModel.navigateTo(AppScreen.FRIENDS) },
+            onQueryChange = viewModel::onSocialUserQueryChange,
+            onSearch = viewModel::searchSocialUsers,
+            onSendRequest = viewModel::sendSocialFriendRequest,
+            onOpenFriend = viewModel::createSocialDm,
+            onReload = viewModel::loadSocialFriends,
+            onClearActionMessage = viewModel::clearSocialActionMessage,
+        )
+
+        AppScreen.NEW_CHAT -> NewChatScreen(
+            uiState = uiState,
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
+            onReload = viewModel::loadSocialFriends,
+            onOpenFriend = viewModel::createSocialDm,
+        )
+
+        AppScreen.NEW_GROUP -> NewGroupScreen(
+            uiState = uiState,
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
+            onReload = viewModel::loadSocialFriends,
+            onCreateGroup = viewModel::createSocialGroup,
+        )
+
+        AppScreen.EDIT_PROFILE -> EditProfileScreen(
+            uiState = uiState,
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
+            onChangeNickname = viewModel::changeNickname,
+            onUploadAvatar = viewModel::uploadAvatar,
+            onRemoveAvatar = viewModel::removeAvatar,
+            onClearMessage = viewModel::clearSocialActionMessage,
         )
 
         AppScreen.ADMIN -> AdminScreen(

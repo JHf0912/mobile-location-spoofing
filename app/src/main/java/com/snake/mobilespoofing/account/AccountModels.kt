@@ -13,6 +13,9 @@ data class AuthUser(
     val id: Long,
     val nickname: String,
     val userCode: String = "",
+    val avatarUrl: String = "",
+    val nicknameUpdatedAt: Long = 0,
+    val nicknameNextChangeAt: Long = 0,
 )
 
 /** A logged-in session: the bearer token and the user it belongs to. */

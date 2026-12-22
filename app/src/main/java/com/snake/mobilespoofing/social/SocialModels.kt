@@ -15,6 +15,7 @@ data class ConversationDto(
     val lastAt: Long? = null,
     val unread: Int = 0,
     val lastReadId: Long = 0,
+    val avatarUrl: String = "",
 )
 
 /** One row of `GET /api/conversations/{id}/messages`. [kind] is text / image / system. */
@@ -25,12 +26,15 @@ data class MessageDto(
     val kind: String = "text",
     val content: String,
     val createdAt: Long,
+    val senderAvatarUrl: String = "",
 )
 
 /** One row of `GET /api/friends`. */
 data class FriendDto(
     val id: Long,
     val nickname: String,
+    val userCode: String = "",
+    val avatarUrl: String = "",
 )
 
 /**
@@ -42,6 +46,7 @@ data class MemberDto(
     val id: Long,
     val nickname: String,
     val role: String = "member",
+    val avatarUrl: String = "",
 )
 
 /** One row of `GET /api/friends/requests` (pending requests addressed to me). */
@@ -50,6 +55,8 @@ data class FriendRequestDto(
     val fromId: Long,
     val fromNickname: String,
     val createdAt: Long,
+    val fromUserCode: String = "",
+    val avatarUrl: String = "",
 )
 
 /**
@@ -62,6 +69,7 @@ data class UserDto(
     val id: Long,
     val nickname: String,
     val userCode: String = "",
+    val avatarUrl: String = "",
 )
 
 /**

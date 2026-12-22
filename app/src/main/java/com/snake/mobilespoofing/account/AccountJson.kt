@@ -20,6 +20,9 @@ object AccountJson {
         id = json.longOrZero("id"),
         nickname = json.stringOrEmpty("nickname"),
         userCode = userCodeOf(json),
+        avatarUrl = json.stringOrEmpty("avatar_url").trim(),
+        nicknameUpdatedAt = json.longOrZero("nickname_updated_at"),
+        nicknameNextChangeAt = json.longOrZero("nickname_next_change_at"),
     )
 
     fun parseUser(text: String?): AuthUser? =
@@ -35,7 +38,14 @@ object AccountJson {
     fun parseMe(json: JSONObject): AuthUser {
         val user = json.optJSONObject("user") ?: json
         val id = if (user.has("user_id")) user.longOrZero("user_id") else user.longOrZero("id")
-        return AuthUser(id = id, nickname = user.stringOrEmpty("nickname"), userCode = userCodeOf(user))
+        return AuthUser(
+            id = id,
+            nickname = user.stringOrEmpty("nickname"),
+            userCode = userCodeOf(user),
+            avatarUrl = user.stringOrEmpty("avatar_url").trim(),
+            nicknameUpdatedAt = user.longOrZero("nickname_updated_at"),
+            nicknameNextChangeAt = user.longOrZero("nickname_next_change_at"),
+        )
     }
 
     fun parseMe(text: String?): AuthUser? =
@@ -80,6 +90,9 @@ object AccountJson {
         put("id", user.id)
         put("nickname", user.nickname)
         put("user_code", user.userCode)
+        put("avatar_url", user.avatarUrl)
+        put("nickname_updated_at", user.nicknameUpdatedAt)
+        put("nickname_next_change_at", user.nicknameNextChangeAt)
     }.toString()
 
     /**

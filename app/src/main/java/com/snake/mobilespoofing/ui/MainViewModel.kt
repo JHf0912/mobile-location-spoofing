@@ -2221,6 +2221,8 @@ class MainViewModel @Inject constructor(
 
     fun sendSocialFriendRequest(nickname: String) {
         val token = authRepository.cachedToken() ?: return
+        val requestedIds = _uiState.value.social.userResults
+            .filter { it.nickname == nickname }.map { it.id }.toSet()
         viewModelScope.launch {
             try {
                 socialApi.sendFriendRequest(token, nickname)
@@ -2228,6 +2230,7 @@ class MainViewModel @Inject constructor(
                     it.copy(
                         social = it.social.copy(
                             actionMessage = appContext.getString(R.string.social_friend_request_sent, nickname),
+                            sentFriendRequestIds = it.social.sentFriendRequestIds + requestedIds,
                         ),
                     )
                 }
@@ -2351,6 +2354,88 @@ class MainViewModel @Inject constructor(
     fun clearSocialActionMessage() {
         if (_uiState.value.social.actionMessage != null) {
             _uiState.update { it.copy(social = it.social.copy(actionMessage = null)) }
+        }
+    }
+
+    /** Changes the signed-in user's nickname; the server owns the 30-day cooldown. */
+    fun changeNickname(raw: String) {
+        val nick = raw.trim()
+        val state = _uiState.value
+        val token = authRepository.cachedToken() ?: return
+        if (state.social.profileSaving) return
+        if (nick.isEmpty() || nick.length > 30) {
+            _uiState.update { it.copy(social = it.social.copy(actionMessage = "昵称需为 1–30 个字符")) }
+            return
+        }
+        if (nick == state.account.user?.nickname) {
+            _uiState.update { it.copy(social = it.social.copy(actionMessage = "新昵称和当前昵称相同")) }
+            return
+        }
+        _uiState.update { it.copy(social = it.social.copy(profileSaving = true, actionMessage = null)) }
+        viewModelScope.launch {
+            try {
+                val updated = authRepository.updateNickname(token, nick)
+                _uiState.update {
+                    it.copy(
+                        account = it.account.copy(user = updated),
+                        social = it.social.copy(profileSaving = false, actionMessage = "昵称已更新"),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(social = it.social.copy(profileSaving = false, actionMessage = socialErrorText(e)))
+                }
+            }
+        }
+    }
+
+    /** Uploads a client-compressed avatar to the server and updates the cached user. */
+    fun uploadAvatar(imageBytes: ByteArray) {
+        val token = authRepository.cachedToken() ?: return
+        if (_uiState.value.social.avatarUploading) return
+        _uiState.update { it.copy(social = it.social.copy(avatarUploading = true, actionMessage = null)) }
+        viewModelScope.launch {
+            try {
+                val updated = authRepository.uploadAvatar(token, imageBytes)
+                _uiState.update {
+                    it.copy(
+                        account = it.account.copy(user = updated),
+                        social = it.social.copy(avatarUploading = false, actionMessage = "头像已更新"),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(social = it.social.copy(avatarUploading = false, actionMessage = socialErrorText(e)))
+                }
+            }
+        }
+    }
+
+    /** Removes the custom avatar and returns to the initial-letter fallback. */
+    fun removeAvatar() {
+        val token = authRepository.cachedToken() ?: return
+        if (_uiState.value.social.avatarUploading) return
+        _uiState.update { it.copy(social = it.social.copy(avatarUploading = true, actionMessage = null)) }
+        viewModelScope.launch {
+            try {
+                val updated = authRepository.removeAvatar(token)
+                _uiState.update {
+                    it.copy(
+                        account = it.account.copy(user = updated),
+                        social = it.social.copy(avatarUploading = false, actionMessage = "已恢复默认头像"),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(social = it.social.copy(avatarUploading = false, actionMessage = socialErrorText(e)))
+                }
+            }
         }
     }
 

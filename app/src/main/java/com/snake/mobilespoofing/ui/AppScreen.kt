@@ -16,5 +16,9 @@ enum class AppScreen {
     REGISTER,
     CHAT_ROOM,
     FRIENDS,
+    ADD_FRIEND,
+    NEW_CHAT,
+    NEW_GROUP,
+    EDIT_PROFILE,
     ADMIN,
 }

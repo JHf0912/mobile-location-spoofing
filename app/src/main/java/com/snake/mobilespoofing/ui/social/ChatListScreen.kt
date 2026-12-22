@@ -64,7 +64,10 @@ fun ChatListScreen(
     uiState: MainUiState,
     onRefresh: () -> Unit,
     onOpenConversation: (ConversationDto) -> Unit,
-    onOpenFriends: () -> Unit,
+    onOpenContacts: () -> Unit,
+    onOpenNewChat: () -> Unit,
+    onOpenNewGroup: () -> Unit,
+    onOpenAddFriend: () -> Unit,
     onOpenLogin: () -> Unit,
     onQueryChange: (String) -> Unit,
     onTogglePin: (Long) -> Unit,
@@ -75,6 +78,7 @@ fun ChatListScreen(
     val colors = MaterialTheme.appColors
     val social = uiState.social
     val userId = uiState.account.user?.id
+    var addMenuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(userId) {
         if (userId == null) return@LaunchedEffect
@@ -106,14 +110,27 @@ fun ChatListScreen(
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.ink,
             )
-            TextButton(onClick = onOpenFriends) {
-                Text(stringResource(R.string.social_friends), style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = onOpenContacts) {
+                Text("通讯录", style = MaterialTheme.typography.labelLarge)
             }
-            TextButton(onClick = onOpenFriends) {
-                Text(stringResource(R.string.social_new_chat), style = MaterialTheme.typography.labelMedium)
-            }
-            TextButton(onClick = onOpenFriends) {
-                Text(stringResource(R.string.social_new_group), style = MaterialTheme.typography.labelMedium)
+            Box {
+                TextButton(onClick = { addMenuOpen = true }) {
+                    Text("＋", style = MaterialTheme.typography.titleLarge)
+                }
+                DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("发起聊天") },
+                        onClick = { addMenuOpen = false; onOpenNewChat() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("发起群聊") },
+                        onClick = { addMenuOpen = false; onOpenNewGroup() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("添加朋友") },
+                        onClick = { addMenuOpen = false; onOpenAddFriend() },
+                    )
+                }
             }
         }
         if (userId == null) {
@@ -155,11 +172,14 @@ fun ChatListScreen(
             }
             social.conversations.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.social_conversations_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.muted,
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = stringResource(R.string.social_conversations_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.muted,
+                        )
+                        TextButton(onClick = onOpenContacts) { Text("去通讯录发起聊天") }
+                    }
                 }
             }
             else -> {
@@ -248,25 +268,16 @@ private fun ConversationRow(
                 onClick = onClick,
                 onLongClick = { menuOpen = true },
             ),
-        shape = RoundedCornerShape(AppRadius.card),
+        shape = RoundedCornerShape(12.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.hairline),
+        border = null,
     ) {
         Box {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(AppSpacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier.size(40.dp).background(colors.cyanSoft, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = conversation.name.trim().take(1).uppercase(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.ink,
-                    )
-                }
+                SocialAvatar(name = conversation.name, url = conversation.avatarUrl, size = 48.dp)
                 Spacer(Modifier.width(AppSpacing.md))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

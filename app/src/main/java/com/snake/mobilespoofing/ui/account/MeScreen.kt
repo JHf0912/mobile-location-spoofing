@@ -54,6 +54,7 @@ import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.account.AuthUser
 import com.snake.mobilespoofing.ui.UpdateUiState
 import com.snake.mobilespoofing.ui.components.BoundaryNote
+import com.snake.mobilespoofing.ui.social.SocialAvatar
 import com.snake.mobilespoofing.ui.theme.AppRadius
 import com.snake.mobilespoofing.ui.theme.AppSize
 import com.snake.mobilespoofing.ui.theme.AppSpacing
@@ -77,6 +78,7 @@ fun MeScreen(
     onLogin: () -> Unit,
     onRegister: () -> Unit,
     onOpenAdmin: () -> Unit,
+    onOpenEditProfile: () -> Unit = {},
     onLogout: () -> Unit,
     onRefreshHealth: () -> Unit,
     modifier: Modifier = Modifier,
@@ -124,6 +126,7 @@ fun MeScreen(
             item(key = "account-menu") {
                 AccountMenuCard(
                     onOpenAdmin = onOpenAdmin,
+                    onOpenEditProfile = onOpenEditProfile,
                     onOpenSettings = { showSettings = true },
                     onOpenAbout = { showAbout = true },
                     update = update,
@@ -330,18 +333,7 @@ private fun AccountProfileRow(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .background(colors.cyanSoft, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = displayName.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.ink,
-                )
-            }
+            SocialAvatar(name = displayName, url = user.avatarUrl, size = 64.dp)
             // 12dp connection dot at the avatar's bottom-end: surface-coloured ring, coloured core.
             Box(
                 modifier = Modifier
@@ -440,6 +432,7 @@ private fun AccountStatCard(modifier: Modifier, value: String, label: String) {
 @Composable
 private fun AccountMenuCard(
     onOpenAdmin: () -> Unit,
+    onOpenEditProfile: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
     update: UpdateUiState,
@@ -453,6 +446,14 @@ private fun AccountMenuCard(
         border = BorderStroke(1.dp, colors.hairline),
     ) {
         Column(Modifier.fillMaxWidth()) {
+            AccountMenuRow(
+                icon = Icons.Default.Person,
+                title = "编辑资料",
+                subtitle = "头像、昵称",
+                enabled = true,
+                onClick = onOpenEditProfile,
+            )
+            HorizontalDivider(color = colors.hairline)
             AccountMenuRow(
                 icon = Icons.Default.Build,
                 title = stringResource(R.string.account_row_admin),

@@ -49,6 +49,14 @@ class SocialJsonTest {
     }
 
     @Test
+    fun `parseMessages reads the sender avatar URL`() {
+        val list = SocialJson.parseMessages(
+            """{"messages":[{"id":1,"sender_id":2,"sender_nickname":"bob","sender_avatar_url":"/avatars/2.png?v=9","content":"hi","created_at":5}]}""",
+        )
+        assertEquals("/avatars/2.png?v=9", list[0].senderAvatarUrl)
+    }
+
+    @Test
     fun `parseMessageId reads the sendMessage response id`() {
         assertEquals(123L, SocialJson.parseMessageId("""{"id":123}"""))
     }
@@ -60,10 +68,13 @@ class SocialJsonTest {
     }
 
     @Test
-    fun `parseFriends reads the friend list and ignores the extra user_code field`() {
-        val body = """{"friends":[{"id":2,"nickname":"bob","user_code":"u000002"},{"id":3,"nickname":"carol","user_code":"u000003"}]}"""
+    fun `parseFriends reads the friend list including user_code and avatar`() {
+        val body = """{"friends":[{"id":2,"nickname":"bob","user_code":"u000002","avatar_url":"/avatars/2.png"},{"id":3,"nickname":"carol","user_code":"u000003"}]}"""
         assertEquals(
-            listOf(FriendDto(2L, "bob"), FriendDto(3L, "carol")),
+            listOf(
+                FriendDto(2L, "bob", "u000002", "/avatars/2.png"),
+                FriendDto(3L, "carol", "u000003"),
+            ),
             SocialJson.parseFriends(body),
         )
     }

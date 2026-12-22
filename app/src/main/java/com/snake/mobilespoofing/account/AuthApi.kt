@@ -4,6 +4,7 @@ import com.snake.mobilespoofing.BuildConfig
 import com.snake.mobilespoofing.net.HttpJson
 import com.snake.mobilespoofing.net.httpCall
 import org.json.JSONObject
+import java.util.Base64
 
 /**
  * The live auth server's HTTP contract (`https://mobile.uhbijn.icu`, HANDOVER.md §7).
@@ -30,6 +31,15 @@ interface AuthApi {
 
     /** GET /health -> `{ok:true,ts}`. */
     suspend fun health(): ServerHealth
+
+    /** POST /api/me/nickname `{nickname}` -> `{user}`; 429 when the 30-day cooldown is active. */
+    suspend fun updateNickname(token: String, nickname: String): AuthUser
+
+    /** POST /api/me/avatar `{data:base64}` -> `{user}` (server enforces JPG/PNG/WebP and 300 KB). */
+    suspend fun uploadAvatar(token: String, imageBytes: ByteArray): AuthUser
+
+    /** POST /api/me/avatar/remove -> `{user}`; back to the initial-letter avatar. */
+    suspend fun removeAvatar(token: String): AuthUser
 }
 
 /**
@@ -74,6 +84,27 @@ class HttpAuthApi(
 
     override suspend fun health(): ServerHealth =
         call("GET", "/health") { AccountJson.parseHealth(JSONObject(it)) }
+
+    override suspend fun updateNickname(token: String, nickname: String): AuthUser =
+        call(
+            "POST",
+            "/api/me/nickname",
+            token = token,
+            body = JSONObject().put("nickname", nickname),
+        ) { AccountJson.parseMe(JSONObject(it)) }
+
+    override suspend fun uploadAvatar(token: String, imageBytes: ByteArray): AuthUser =
+        call(
+            "POST",
+            "/api/me/avatar",
+            token = token,
+            body = JSONObject().put("data", Base64.getEncoder().encodeToString(imageBytes)),
+        ) { AccountJson.parseMe(JSONObject(it)) }
+
+    override suspend fun removeAvatar(token: String): AuthUser =
+        call("POST", "/api/me/avatar/remove", token = token, body = JSONObject()) {
+            AccountJson.parseMe(JSONObject(it))
+        }
 
     private suspend fun <T> call(
         method: String,
