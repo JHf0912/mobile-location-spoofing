@@ -3,6 +3,9 @@ package com.snake.mobilespoofing.ui.social
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -14,12 +17,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -60,12 +68,16 @@ import com.snake.mobilespoofing.social.MemberDto
 import com.snake.mobilespoofing.social.MessageDto
 import com.snake.mobilespoofing.ui.MainUiState
 import com.snake.mobilespoofing.ui.MainViewModel
+import com.snake.mobilespoofing.ui.chat.ChatIcons
 import com.snake.mobilespoofing.ui.components.ScreenTopBar
+import com.snake.mobilespoofing.ui.media.compressPickedImage
 import com.snake.mobilespoofing.ui.theme.AppRadius
 import com.snake.mobilespoofing.ui.theme.AppSpacing
 import com.snake.mobilespoofing.ui.theme.appColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * One social chat room.
@@ -83,6 +95,7 @@ fun ChatRoomScreen(
     uiState: MainUiState,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onSendImage: (ByteArray) -> Unit,
     onPoll: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
@@ -101,7 +114,22 @@ fun ChatRoomScreen(
     val social = uiState.social
     val currentUserId = uiState.account.user?.id
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showAddMember by rememberSaveable { mutableStateOf(false) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    compressPickedImage(context, uri, maxSide = 1280, maxBytes = 2_000_000, initialQuality = 82)
+                }
+                if (bytes != null) {
+                    onSendImage(bytes)
+                } else {
+                    Toast.makeText(context, "图片读取失败，请换一张试试", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     LaunchedEffect(social.activeConversationId) {
         if (social.activeConversationId == null) return@LaunchedEffect
@@ -116,7 +144,11 @@ fun ChatRoomScreen(
         clipboard.setPrimaryClip(ClipData.newPlainText("message", message.content))
     }
 
-    Column(modifier.fillMaxSize().background(colors.background)) {
+    Column(
+        modifier.fillMaxSize()
+            .background(colors.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+    ) {
         ScreenTopBar(
             title = social.activeConversationName.ifBlank { stringResource(R.string.social_room_title_fallback) },
             onBack = onBack,
@@ -201,7 +233,7 @@ fun ChatRoomScreen(
                     text = stringResource(
                         R.string.social_reply_preview,
                         reply.senderNickname,
-                        reply.content.take(40).replace('\n', ' '),
+                        messagePreview(reply),
                     ),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
@@ -237,6 +269,16 @@ fun ChatRoomScreen(
             ),
             verticalAlignment = Alignment.Bottom,
         ) {
+            IconButton(
+                onClick = { imagePicker.launch("image/*") },
+                enabled = !social.sending,
+            ) {
+                Icon(
+                    imageVector = ChatIcons.Image,
+                    contentDescription = "发送图片",
+                    tint = if (social.sending) colors.muted else colors.ink,
+                )
+            }
             OutlinedTextField(
                 value = social.input,
                 onValueChange = { onInputChange(it.take(MainViewModel.SOCIAL_MAX_INPUT)) },
@@ -467,24 +509,30 @@ private fun MessageBubble(
                         onLongClick = { menuOpen = true },
                     ),
                 shape = RoundedCornerShape(18.dp),
-                color = if (isMine) colors.primary else colors.surface,
-                border = if (isMine) null else BorderStroke(1.dp, colors.hairline),
+                color = if (message.kind == "image") colors.surface else if (isMine) colors.primary else colors.surface,
+                border = if (isMine || message.kind == "image") null else BorderStroke(1.dp, colors.hairline),
             ) {
-                Text(
-                    text = message.content,
-                    modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isMine) colors.onPrimary else colors.ink,
-                )
+                if (message.kind == "image") {
+                    RemoteChatImage(url = message.content, modifier = Modifier.padding(3.dp))
+                } else {
+                    Text(
+                        text = message.content,
+                        modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isMine) colors.onPrimary else colors.ink,
+                    )
+                }
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.social_msg_copy)) },
-                    onClick = {
-                        menuOpen = false
-                        onCopy()
-                    },
-                )
+                if (message.kind != "image") {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.social_msg_copy)) },
+                        onClick = {
+                            menuOpen = false
+                            onCopy()
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.social_msg_quote)) },
                     onClick = {
@@ -492,13 +540,15 @@ private fun MessageBubble(
                         onQuote()
                     },
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.social_msg_translate)) },
-                    onClick = {
-                        menuOpen = false
-                        onTranslate()
-                    },
-                )
+                if (message.kind != "image") {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.social_msg_translate)) },
+                        onClick = {
+                            menuOpen = false
+                            onTranslate()
+                        },
+                    )
+                }
             }
         }
         when {

@@ -260,6 +260,7 @@ private fun AppRoot(
             uiState = uiState,
             onInputChange = viewModel::onSocialInputChange,
             onSend = viewModel::sendSocialMessage,
+            onSendImage = viewModel::sendSocialImage,
             onPoll = viewModel::pollSocialMessages,
             onRetry = viewModel::retrySocialMessages,
             onBack = {

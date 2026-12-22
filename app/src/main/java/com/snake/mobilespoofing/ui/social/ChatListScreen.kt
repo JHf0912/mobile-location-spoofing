@@ -298,7 +298,11 @@ private fun ConversationRow(
                         )
                     }
                     Text(
-                        text = conversation.lastContent ?: stringResource(R.string.social_no_message_yet),
+                        text = if (conversation.lastKind == "image") {
+                            "[图片]"
+                        } else {
+                            conversation.lastContent ?: stringResource(R.string.social_no_message_yet)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted,
                         maxLines = 1,

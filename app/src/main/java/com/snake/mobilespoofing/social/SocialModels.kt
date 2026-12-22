@@ -16,6 +16,7 @@ data class ConversationDto(
     val unread: Int = 0,
     val lastReadId: Long = 0,
     val avatarUrl: String = "",
+    val lastKind: String? = null,
 )
 
 /** One row of `GET /api/conversations/{id}/messages`. [kind] is text / image / system. */

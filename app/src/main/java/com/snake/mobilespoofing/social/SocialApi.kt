@@ -4,6 +4,7 @@ import com.snake.mobilespoofing.BuildConfig
 import com.snake.mobilespoofing.net.HttpJson
 import com.snake.mobilespoofing.net.httpCall
 import java.net.URLEncoder
+import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -27,8 +28,11 @@ interface SocialApi {
         limit: Int = 50,
     ): List<MessageDto>
 
-    /** POST /api/conversations/{id}/messages `{content}` -> `{id}`. */
-    suspend fun sendMessage(token: String, conversationId: Long, content: String): Long
+    /** POST /api/conversations/{id}/messages `{content,kind}` -> `{id}`; kind is text/system/image. */
+    suspend fun sendMessage(token: String, conversationId: Long, content: String, kind: String = "text"): Long
+
+    /** POST /api/media `{data:base64}` -> `{url}`. Uploads one chat image (JPG/PNG/WebP, ≤2 MB). */
+    suspend fun uploadImage(token: String, imageBytes: ByteArray): String
 
     /** POST /api/conversations `{type:"dm",nickname}` -> `{conversation_id,type}`; returns the conversation id. */
     suspend fun createDm(token: String, nickname: String): Long
@@ -87,13 +91,29 @@ class HttpSocialApi(
             token,
         ) { SocialJson.parseMessages(it) }
 
-    override suspend fun sendMessage(token: String, conversationId: Long, content: String): Long =
+    override suspend fun sendMessage(
+        token: String,
+        conversationId: Long,
+        content: String,
+        kind: String,
+    ): Long =
         call(
             "POST",
             "/api/conversations/$conversationId/messages",
             token,
-            JSONObject().put("content", content),
+            JSONObject().apply {
+                put("content", content)
+                put("kind", kind)
+            },
         ) { SocialJson.parseMessageId(it) }
+
+    override suspend fun uploadImage(token: String, imageBytes: ByteArray): String =
+        call(
+            "POST",
+            "/api/media",
+            token,
+            JSONObject().put("data", Base64.getEncoder().encodeToString(imageBytes)),
+        ) { SocialJson.parseMediaUrl(it) }
 
     override suspend fun createDm(token: String, nickname: String): Long =
         call(

@@ -1,8 +1,6 @@
 package com.snake.mobilespoofing.ui.account
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,11 +34,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.ui.MainUiState
 import com.snake.mobilespoofing.ui.components.ScreenTopBar
+import com.snake.mobilespoofing.ui.media.compressPickedImage
 import com.snake.mobilespoofing.ui.social.SocialAvatar
 import com.snake.mobilespoofing.ui.theme.AppRadius
 import com.snake.mobilespoofing.ui.theme.AppSpacing
 import com.snake.mobilespoofing.ui.theme.appColors
-import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -67,7 +65,9 @@ fun EditProfileScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                val bytes = withContext(Dispatchers.IO) { compressAvatar(context, uri) }
+                val bytes = withContext(Dispatchers.IO) {
+                    compressPickedImage(context, uri, maxSide = 256, maxBytes = 300_000)
+                }
                 if (bytes != null) onUploadAvatar(bytes)
             }
         }
@@ -137,33 +137,4 @@ fun EditProfileScreen(
             Text("修改昵称后，下次登录要用新昵称。", style = MaterialTheme.typography.bodySmall, color = colors.muted)
         }
     }
-}
-
-/** Decode the picked photo, downscale to at most 256 px on its long edge, and encode as WebP. */
-private fun compressAvatar(context: Context, uri: Uri): ByteArray? {
-    return runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
-        val decode = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bitmap = context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, decode)
-        } ?: return null
-        val maxSide = maxOf(bitmap.width, bitmap.height)
-        val scale = if (maxSide > 256) 256f / maxSide else 1f
-        val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
-        val h = (bitmap.height * scale).toInt().coerceAtLeast(1)
-        val scaled = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, w, h, true) else bitmap
-        var quality = 85
-        var bytes: ByteArray
-        do {
-            val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.WEBP, quality, out)
-            bytes = out.toByteArray()
-            quality -= 15
-        } while (bytes.size > 300_000 && quality >= 30)
-        bytes
-    }.getOrNull()
 }

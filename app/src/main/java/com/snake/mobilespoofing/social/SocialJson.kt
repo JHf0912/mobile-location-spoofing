@@ -25,6 +25,7 @@ object SocialJson {
         unread = json.longOrZero("unread").toInt(),
         lastReadId = json.longOrZero("last_read_id"),
         avatarUrl = json.stringOrEmpty("avatar_url"),
+        lastKind = json.stringOrNull("last_kind"),
     )
 
     fun parseConversations(body: String?): List<ConversationDto> =
@@ -101,6 +102,9 @@ object SocialJson {
 
     /** `POST /api/conversations` -> `{"conversation_id":5,"type":"dm"}`. */
     fun parseConversationId(body: String): Long = JSONObject(body).longOrZero("conversation_id")
+
+    /** `POST /api/media` -> `{"ok":true,"url":"/media/<32hex>.<ext>"}`. */
+    fun parseMediaUrl(body: String): String = JSONObject(body).stringOrEmpty("url")
 
     /** `{"ok":true}` acknowledgements (add member, friend request, accept). */
     fun parseOk(body: String?): Boolean =

@@ -31,6 +31,22 @@ class SocialJsonTest {
     }
 
     @Test
+    fun `parseConversations reads last_kind so image previews can show 图片`() {
+        val list = SocialJson.parseConversations(
+            """{"conversations":[{"id":9,"type":"dm","name":"bob","last_kind":"image","last_content":"/media/abc.webp"}]}""",
+        )
+        assertEquals("image", list.single().lastKind)
+    }
+
+    @Test
+    fun `parseMediaUrl reads the uploaded media path`() {
+        assertEquals(
+            "/media/0123456789abcdef0123456789abcdef.webp",
+            SocialJson.parseMediaUrl("""{"ok":true,"url":"/media/0123456789abcdef0123456789abcdef.webp"}"""),
+        )
+    }
+
+    @Test
     fun `parseMessages reads sender kind content and created_at`() {
         val body = """
             {"messages":[{"id":10,"sender_id":2,"sender_nickname":"bob","kind":"text","content":"你好","created_at":1797524884}]}

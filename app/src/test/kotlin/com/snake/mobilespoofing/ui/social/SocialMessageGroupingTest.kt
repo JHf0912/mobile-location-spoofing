@@ -141,4 +141,11 @@ class SocialMessageGroupingTest {
 
         assertEquals("「引用 u3: 你好」\n收到", formatReplyContent(replied, "收到"))
     }
+
+    @Test
+    fun `reply content quotes an image as 图片 instead of its URL`() {
+        val replied = message(9, 3, nowMs / 1000, content = "/media/abc.webp", kind = "image")
+
+        assertEquals("「引用 u3: [图片]」\n你看这张", formatReplyContent(replied, "你看这张"))
+    }
 }

@@ -2138,6 +2138,73 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Sends a picture: upload the compressed bytes to /api/media first, then post a normal
+     * `kind=image` message whose content is the returned server-relative URL.
+     */
+    fun sendSocialImage(imageBytes: ByteArray) {
+        val social = _uiState.value.social
+        val conversationId = social.activeConversationId ?: return
+        if (social.sending) return
+        val token = authRepository.cachedToken() ?: return
+        _uiState.update {
+            it.copy(social = it.social.copy(sending = true, messagesError = null, actionMessage = null))
+        }
+        viewModelScope.launch {
+            try {
+                val url = socialApi.uploadImage(token, imageBytes)
+                val id = socialApi.sendMessage(token, conversationId, url, kind = "image")
+                val user = _uiState.value.account.user
+                val message = com.snake.mobilespoofing.social.MessageDto(
+                    id = id,
+                    senderId = user?.id ?: 0L,
+                    senderNickname = user?.nickname.orEmpty(),
+                    kind = "image",
+                    content = url,
+                    createdAt = System.currentTimeMillis(),
+                    senderAvatarUrl = user?.avatarUrl.orEmpty(),
+                )
+                _uiState.update { state ->
+                    if (state.social.activeConversationId != conversationId) {
+                        state.copy(social = state.social.copy(sending = false))
+                    } else {
+                        state.copy(
+                            social = state.social.copy(
+                                messages = state.social.messages + message,
+                                sending = false,
+                                replyTo = null,
+                            ),
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            sending = false,
+                            actionMessage = socialErrorText(e),
+                        ),
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            sending = false,
+                            actionMessage = socialErrorText(e),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     /** Re-sends the last failed message (the input box already holds it, or is refilled). */
     fun retrySendSocialMessage() {
         val social = _uiState.value.social
