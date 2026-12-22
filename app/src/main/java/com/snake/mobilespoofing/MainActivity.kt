@@ -301,6 +301,7 @@ private fun AppRoot(
             currentVersionName = BuildConfig.VERSION_NAME,
             onDownload = viewModel::openUpdateDownload,
             onDismiss = viewModel::dismissUpdate,
+            onCancelDownload = viewModel::cancelUpdateDownload,
         )
     }
 }

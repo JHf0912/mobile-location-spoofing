@@ -1,11 +1,8 @@
 package com.snake.mobilespoofing.ui
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
@@ -64,6 +61,11 @@ import com.snake.mobilespoofing.update.AppUpdateEvaluator
 import com.snake.mobilespoofing.update.AppUpdateStore
 import com.snake.mobilespoofing.update.AppVersionApi
 import com.snake.mobilespoofing.update.UpdateDecision
+import com.snake.mobilespoofing.update.UpdateDownloadMath
+import com.snake.mobilespoofing.update.UpdateDownloadPhase
+import com.snake.mobilespoofing.update.UpdateDownloadState
+import com.snake.mobilespoofing.update.UpdateDownloader
+import com.snake.mobilespoofing.update.UpdateUrl
 import com.snake.mobilespoofing.ui.admin.AdminUiState
 import com.snake.mobilespoofing.ui.input.CoordinateParseError
 import com.snake.mobilespoofing.ui.input.CoordinateParseResult
@@ -104,6 +106,7 @@ import com.snake.mobilespoofing.ui.scenario.scenarioEditorValues
 import com.snake.mobilespoofing.ui.scenario.scenarioNameError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
@@ -149,6 +152,12 @@ class MainViewModel @Inject constructor(
 
     /** Executes a validated [AppAiAction] against this ViewModel's own operations. */
     private val aiActionExecutor = AiActionExecutor(this)
+
+    /** In-app APK download + system installer launcher for the 版本更新提醒 flow. */
+    private val updateDownloader = UpdateDownloader(appContext)
+
+    /** The running APK download, so a 「取消下载」 or dismiss can cancel it cooperatively. */
+    private var updateDownloadJob: Job? = null
 
     /** The startup fix is requested at most once per ViewModel, never on every resume. */
     private var defaultLocationRequested = false
@@ -2797,6 +2806,7 @@ class MainViewModel @Inject constructor(
                     }
 
                     UpdateDecision.OPTIONAL -> _uiState.update { state ->
+                        val sameVersion = state.update.info?.versionCode == info?.versionCode
                         state.copy(
                             update = state.update.copy(
                                 info = info,
@@ -2805,11 +2815,13 @@ class MainViewModel @Inject constructor(
                                     appUpdateStore.dismissedVersionCode() != info?.versionCode,
                                 checking = false,
                                 message = null,
+                                download = if (sameVersion) state.update.download else UpdateDownloadState(),
                             ),
                         )
                     }
 
                     UpdateDecision.MANDATORY -> _uiState.update { state ->
+                        val sameVersion = state.update.info?.versionCode == info?.versionCode
                         state.copy(
                             update = state.update.copy(
                                 info = info,
@@ -2817,6 +2829,7 @@ class MainViewModel @Inject constructor(
                                 dialogVisible = true,
                                 checking = false,
                                 message = null,
+                                download = if (sameVersion) state.update.download else UpdateDownloadState(),
                             ),
                         )
                     }
@@ -2844,44 +2857,163 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** 「稍后」: remember this version and hide the dialog. A mandatory update cannot be dismissed. */
+    /**
+     * 「稍后」: remember this version and hide the dialog. A mandatory update cannot be dismissed,
+     * and neither can a dialog whose APK is still downloading — that path must go through
+     * [cancelUpdateDownload] so the coroutine stops instead of finishing in the background.
+     */
     fun dismissUpdate() {
         val update = _uiState.value.update
         if (update.decision == UpdateDecision.MANDATORY) return
+        if (update.download.phase == UpdateDownloadPhase.DOWNLOADING) return
         update.info?.let { appUpdateStore.dismiss(it.versionCode) }
-        _uiState.update { it.copy(update = it.update.copy(dialogVisible = false)) }
+        _uiState.update {
+            it.copy(
+                update = it.update.copy(
+                    dialogVisible = false,
+                    download = UpdateDownloadState(),
+                ),
+            )
+        }
     }
 
     /**
-     * Opens the advertised download URL in the browser. A leading `/` is resolved against
-     * [BuildConfig.API_BASE_URL] (the server may publish a relative path); anything else must
-     * already be an absolute http(s) URL.
+     * 「取消下载」: cancels the in-flight download job, deletes the partial file and resets the
+     * download state to IDLE so nothing auto-installs afterwards.
+     */
+    fun cancelUpdateDownload() {
+        val update = _uiState.value.update
+        if (update.download.phase != UpdateDownloadPhase.DOWNLOADING) return
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        update.info?.let { updateDownloader.discardPartial(it.versionName) }
+        _uiState.update { it.copy(update = it.update.copy(download = UpdateDownloadState())) }
+    }
+
+    /**
+     * Downloads the advertised APK in-app and launches the system installer.
+     *
+     * A leading `/` download path is resolved against [BuildConfig.API_BASE_URL] and must be https.
+     * Android 8+ ("install unknown apps") must be granted first: instead of failing, this jumps to
+     * the settings screen and reports the reason on the download state. While a download is in
+     * flight a second tap is a no-op and the dialog offers 「取消下载」 instead of 「稍后」; once
+     * downloaded, a tap relaunches the installer (kept retryable if the installer cannot start).
+     *
+     * Only [UpdateDownloadState.error] is used to report failures here — never
+     * [UpdateUiState.message], which pops a separate alert on top of this dialog.
      */
     fun openUpdateDownload() {
-        val advertised = _uiState.value.update.info?.downloadUrl?.trim().orEmpty()
-        val url = if (advertised.startsWith("/")) {
-            BuildConfig.API_BASE_URL.trimEnd('/') + advertised
-        } else {
-            advertised
-        }
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            _uiState.update {
-                it.copy(update = it.update.copy(message = appContext.getString(R.string.update_download_invalid)))
-            }
+        val update = _uiState.value.update
+        val info = update.info
+        val url = UpdateUrl.resolve(info?.downloadUrl.orEmpty(), BuildConfig.API_BASE_URL)
+        if (url == null) {
+            setUpdateDownloadError(appContext.getString(R.string.update_download_invalid))
             return
         }
-        try {
-            appContext.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+
+        // Already fetched: relaunch the installer instead of downloading a second copy.
+        if (update.download.phase == UpdateDownloadPhase.DOWNLOADED) {
+            val file = update.download.filePath?.let { File(it) }
+            if (file != null && file.exists()) {
+                if (!updateDownloader.installApk(file)) {
+                    // Keep DOWNLOADED + filePath so a later tap can retry the install.
+                    setUpdateDownloadError(appContext.getString(R.string.update_download_failed))
+                }
+                return
+            }
+        }
+
+        // A transfer is already running; ignore duplicate taps.
+        if (update.download.phase == UpdateDownloadPhase.DOWNLOADING) return
+
+        if (!updateDownloader.canRequestPackageInstalls()) {
+            updateDownloader.openInstallPermissionSettings()
+            setUpdateDownloadError(appContext.getString(R.string.update_need_install_permission))
+            return
+        }
+
+        val versionName = info?.versionName.orEmpty()
+        updateDownloadJob?.cancel()
+        _uiState.update {
+            it.copy(
+                update = it.update.copy(
+                    download = UpdateDownloadState(phase = UpdateDownloadPhase.DOWNLOADING, percent = 0),
+                ),
             )
-        } catch (_: ActivityNotFoundException) {
-            _uiState.update {
-                it.copy(update = it.update.copy(message = appContext.getString(R.string.update_open_failed)))
+        }
+        updateDownloadJob = viewModelScope.launch {
+            try {
+                var lastPercent: Int? = null
+                var first = true
+                val file = updateDownloader.download(url, versionName) { downloaded, total ->
+                    val percent = UpdateDownloadMath.percent(downloaded, total)
+                    // Throttle to integer-percent changes; an unknown length stays indeterminate.
+                    if (first || percent != lastPercent) {
+                        first = false
+                        lastPercent = percent
+                        _uiState.update { state ->
+                            val current = state.update.download
+                            if (current.phase != UpdateDownloadPhase.DOWNLOADING) {
+                                state
+                            } else {
+                                state.copy(
+                                    update = state.update.copy(
+                                        download = current.copy(
+                                            percent = percent ?: current.percent,
+                                            downloadedBytes = downloaded,
+                                            totalBytes = if (total > 0L) total else current.totalBytes,
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+                // The user may have cancelled while the last chunk was streaming: the state is then
+                // back to IDLE, and the finished archive must NOT be installed.
+                if (_uiState.value.update.download.phase != UpdateDownloadPhase.DOWNLOADING) return@launch
+                _uiState.update { state ->
+                    state.copy(
+                        update = state.update.copy(
+                            download = UpdateDownloadState(
+                                phase = UpdateDownloadPhase.DOWNLOADED,
+                                percent = 100,
+                                downloadedBytes = file.length(),
+                                totalBytes = state.update.download.totalBytes,
+                                filePath = file.absolutePath,
+                            ),
+                        ),
+                    )
+                }
+                if (!updateDownloader.installApk(file)) {
+                    // Keep DOWNLOADED + filePath so a later tap can retry the install.
+                    if (_uiState.value.update.download.phase == UpdateDownloadPhase.DOWNLOADED) {
+                        setUpdateDownloadError(appContext.getString(R.string.update_download_failed))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (_uiState.value.update.download.phase == UpdateDownloadPhase.DOWNLOADING) {
+                    _uiState.update { state ->
+                        state.copy(
+                            update = state.update.copy(
+                                download = state.update.download.copy(
+                                    phase = UpdateDownloadPhase.FAILED,
+                                    error = e.message ?: appContext.getString(R.string.update_download_failed),
+                                ),
+                            ),
+                        )
+                    }
+                }
             }
-        } catch (_: Exception) {
-            _uiState.update {
-                it.copy(update = it.update.copy(message = appContext.getString(R.string.update_open_failed)))
-            }
+        }
+    }
+
+    /** Sets (or clears) the download error without touching the dialog-driving [UpdateUiState.message]. */
+    private fun setUpdateDownloadError(error: String?) {
+        _uiState.update {
+            it.copy(update = it.update.copy(download = it.update.download.copy(error = error)))
         }
     }
 
