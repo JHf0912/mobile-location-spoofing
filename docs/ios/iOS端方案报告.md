@@ -280,6 +280,24 @@ iOS `CLLocationManager` 的 `location`、`startUpdatingLocation()`、`startMonit
 
 **推荐 A**；若团队已经有 Kotlin 经验、计划长期双端同源，可先用 A 交付 MVP，再把纯 `core:geo` 算法抽成 KMP 做 B1（不要先做 CMP）。
 
+### 5.5 能不能复用「同一版 UI 前端」？
+
+**不能直接复用当前的 Jetpack Compose UI。** 这不是“换个编译目标”的问题，而是 UI 代码本身就依赖 Android 运行时：
+
+- 当前 `ui/` 有 **79 个 Kotlin 文件、约 15,653 行**，其中 `MainViewModel` 单文件约 2,860 行；界面用 Jetpack Compose（Android 专属编译器插件/运行时），不能在 iOS 上运行。
+- Compose 界面与 Android 能力耦合：`Context`、Hilt、Room、`SharedPreferences`、`Intent`/FileProvider、`LocationManager` 前台服务、高德 Android SDK、`SpeechRecognizer` 等。这些要么在 iOS 没有等价物，要么必须改成 Swift/平台桥接。
+- 若改成 **Compose Multiplatform（CMP）** 共享 UI，需要把 UI 移到 `commonMain`，再为上述能力写大量 `expect/actual`/Swift 桥接；现有工程不是按 KMP 分层的，**改造成本大概率高于直接用 SwiftUI 重写一版 UI**，且 iOS 上仍是 Skia 自绘，系统控件手感、键盘/无障碍/分享等要逐项补。
+- 能复用的是**设计资产与协议**，不是 UI 源码：页面结构/间距/字阶/颜色（design tokens）、交互流程、文案、接口 JSON、AI prompt/动作协议、GPX/场景格式、业务规则。这些可以 1:1 对齐，做出“看起来同一套产品”的 iOS 版。
+
+| 选择 | 能否复用现有 UI | 需要改代码吗 | 适用判断 |
+| --- | --- | --- | --- |
+| **A. SwiftUI 原生（推荐）** | 不能；只复用设计规范/流程 | 是，UI 与状态层重写 | 首发最快、体验最好；现有项目首选 |
+| **B. KMP 共享逻辑 + SwiftUI UI** | 不能；UI 仍重写 | 是，抽 `core:model/core:geo` 约 1.5–2.5k 行为共享层 | 长期双端维护；首版多 3–5 周 |
+| **C. Compose Multiplatform 共享 UI** | 理论上是唯一“同一份 UI 代码”路线，但当前 Ui 需重构 | 是，且要改架构 + 平台桥接 | 仅适合全新工程；本项目管理成本/风险不划算 |
+| **D. Flutter / React Native** | 不能；要连 Android 一起重写 | 是，整套 App 换栈 | 不推荐，现成 Android 原生代码全部作废 |
+
+**结论**：把“同一版 UI”理解为**视觉与交互一致**，而不是同一份 Compose 源码。iOS 用 SwiftUI 重写 UI，共用后端/AI 协议/场景格式；后续若确实要双端长期同源，再用 KMP 抽纯逻辑，而不是现在为了复用 UI 把整个 Android 工程改成 CMP。
+
 ---
 
 ## 6 落地路线图
