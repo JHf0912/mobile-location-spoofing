@@ -1,6 +1,7 @@
 package com.snake.mobilespoofing
 
 import android.Manifest
+import android.app.AlarmManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -172,6 +173,7 @@ private fun AppRoot(
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             MessageNotificationScheduler.start(context)
+            requestExactAlarmAccessIfNeeded(context)
         } else {
             MessageNotificationScheduler.stop(context)
         }
@@ -395,6 +397,24 @@ private fun AppRoot(
             onDownload = viewModel::openUpdateDownload,
             onDismiss = viewModel::dismissUpdate,
             onCancelDownload = viewModel::cancelUpdateDownload,
+        )
+    }
+}
+
+/** One-time prompt so the 30 s inbox alarm can be exact; the repeating alarm still works without it. */
+private fun requestExactAlarmAccessIfNeeded(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+    if (alarmManager.canScheduleExactAlarms()) return
+    val prefs = context.getSharedPreferences("message_notifications", Context.MODE_PRIVATE)
+    if (prefs.getBoolean("asked_exact_alarm", false)) return
+    prefs.edit().putBoolean("asked_exact_alarm", true).apply()
+    runCatching {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
 }

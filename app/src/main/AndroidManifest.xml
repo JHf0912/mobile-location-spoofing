@@ -19,6 +19,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Alarm-driven inbox polling: no foreground service, so no permanent notification. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Hold-to-talk voice input in the AI chat composer uses the system SpeechRecognizer. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -124,6 +125,14 @@
             android:name=".service.MessageNotificationReceiver"
             android:enabled="true"
             android:exported="false" />
+        <receiver
+            android:name=".service.MessageNotificationBootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!--
           Quick Settings tile. exported=true and the BIND_QUICK_SETTINGS_TILE permission are both

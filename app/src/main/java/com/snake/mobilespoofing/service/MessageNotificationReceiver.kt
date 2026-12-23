@@ -51,9 +51,19 @@ class MessageNotificationReceiver : BroadcastReceiver() {
     }
 }
 
+/** Restores the polling alarm after a reboot without showing any notification. */
+class MessageNotificationBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
+            MessageNotificationScheduler.start(context)
+        }
+    }
+}
+
 object MessageNotificationScheduler {
     const val ACTION_POLL = "com.snake.mobilespoofing.action.POLL_MESSAGES"
     private const val ALARM_REQUEST_CODE = 0x5A19
+    private const val REPEAT_REQUEST_CODE = 0x5A1A
     private const val INTERVAL_MS = 30_000L
     private const val LEGACY_FOREGROUND_ID = 0x5A17
     private const val LEGACY_SERVICE_CHANNEL = "message_service"
@@ -63,12 +73,27 @@ object MessageNotificationScheduler {
     /** First poll soon after sign-in; harmless while foreground (notification is suppressed). */
     fun start(context: Context) {
         clearLegacyForegroundNotification(context)
+        val token = context.getSharedPreferences(AuthSessionStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("token", null)
+        if (token.isNullOrBlank()) return
+        // A repeating (inexact) alarm is the safety net: it survives app-process death even when
+        // the device/ROM refuses exact alarms. The one-shot below gives a quicker first response.
+        val am = context.getSystemService(AlarmManager::class.java)
+        runCatching {
+            am?.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP,
+                System.currentTimeMillis() + 1_000L,
+                60_000L,
+                pendingIntent(context, REPEAT_REQUEST_CODE),
+            )
+        }
         scheduleNext(context, delayMs = 1_000L)
     }
 
     fun stop(context: Context) {
-        val pi = pendingIntent(context)
-        runCatching { context.getSystemService(AlarmManager::class.java)?.cancel(pi) }
+        val am = context.getSystemService(AlarmManager::class.java)
+        runCatching { am?.cancel(pendingIntent(context, ALARM_REQUEST_CODE)) }
+        runCatching { am?.cancel(pendingIntent(context, REPEAT_REQUEST_CODE)) }
         runCatching { NotificationManagerCompat.from(context).cancel(MESSAGES_NOTIFICATION_ID) }
     }
 
@@ -83,7 +108,7 @@ object MessageNotificationScheduler {
     fun scheduleNext(context: Context, delayMs: Long = INTERVAL_MS) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val at = System.currentTimeMillis() + delayMs
-        val pi = pendingIntent(context)
+        val pi = pendingIntent(context, ALARM_REQUEST_CODE)
         runCatching {
             when {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms() ->
@@ -95,11 +120,11 @@ object MessageNotificationScheduler {
         }
     }
 
-    private fun pendingIntent(context: Context): PendingIntent {
+    private fun pendingIntent(context: Context, requestCode: Int): PendingIntent {
         val intent = Intent(context, MessageNotificationReceiver::class.java).setAction(ACTION_POLL)
         return PendingIntent.getBroadcast(
             context,
-            ALARM_REQUEST_CODE,
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -124,21 +149,27 @@ internal object MessageNotificationPoller {
         val prefs = context.getSharedPreferences(STATE_PREFS_NAME, Context.MODE_PRIVATE)
         val key = MessageNotificationRules.lastUnreadKey(token)
         val previous = prefs.getInt(key, -1)
-        val total = try {
-            HttpSocialApi().listConversations(token).sumOf { it.unread }
+        val conversations = try {
+            HttpSocialApi().listConversations(token)
         } catch (e: SocialApiException) {
             if (e.status == 401) return
             return
         } catch (_: Exception) {
             return
         }
+        val total = conversations.sumOf { it.unread }
         if (MessageNotificationRules.shouldPostNotification(previous, total, MessageNotificationRuntime.appInForeground)) {
-            postUnreadNotification(context, total)
+            val latest = conversations.filter { it.unread > 0 }.maxByOrNull { it.lastAt ?: 0L }
+            postUnreadNotification(context, total, latest)
         }
         if (previous != total) prefs.edit().putInt(key, total).apply()
     }
 
-    private fun postUnreadNotification(context: Context, totalUnread: Int) {
+    private fun postUnreadNotification(
+        context: Context,
+        totalUnread: Int,
+        latest: com.snake.mobilespoofing.social.ConversationDto?,
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -146,10 +177,22 @@ internal object MessageNotificationPoller {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
+        val title = latest?.remark?.takeIf { it.isNotBlank() }
+            ?: latest?.name?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.notification_messages_title)
+        val preview = latest?.let {
+            when (it.lastKind) {
+                "image" -> "[图片]"
+                "voice" -> "[语音]"
+                "video" -> "[视频]"
+                else -> it.lastContent.orEmpty()
+            }
+        }.takeIf { !it.isNullOrBlank() }
+            ?: context.getString(R.string.notification_messages_text, totalUnread)
         val notification: Notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(R.string.notification_messages_title))
-            .setContentText(context.getString(R.string.notification_messages_text, totalUnread))
+            .setContentTitle(title)
+            .setContentText(preview)
             .setContentIntent(openAppIntent(context))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
