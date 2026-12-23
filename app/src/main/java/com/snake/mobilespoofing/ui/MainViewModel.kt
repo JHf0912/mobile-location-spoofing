@@ -2942,10 +2942,15 @@ class MainViewModel @Inject constructor(
             _uiState.update { it.copy(admin = it.admin.copy(authError = appContext.getString(R.string.admin_key_required))) }
             return
         }
+        val token = authRepository.cachedToken()
+        if (token == null) {
+            _uiState.update { it.copy(admin = it.admin.copy(authError = appContext.getString(R.string.admin_login_required))) }
+            return
+        }
         _uiState.update { it.copy(admin = it.admin.copy(authenticating = true, authError = null)) }
         viewModelScope.launch {
             try {
-                val stats = adminApi.stats(key)
+                val stats = adminApi.stats(token, key)
                 _uiState.update {
                     it.copy(
                         admin = it.admin.copy(
@@ -2991,10 +2996,11 @@ class MainViewModel @Inject constructor(
         val admin = _uiState.value.admin
         if (!admin.authenticated || admin.loading) return
         val key = admin.key.trim()
+        val token = authRepository.cachedToken() ?: return
         _uiState.update { it.copy(admin = it.admin.copy(loading = true, error = null)) }
         viewModelScope.launch {
             try {
-                val stats = adminApi.stats(key)
+                val stats = adminApi.stats(token, key)
                 _uiState.update { it.copy(admin = it.admin.copy(stats = stats, loading = false, error = null)) }
             } catch (e: CancellationException) {
                 throw e
@@ -3023,11 +3029,16 @@ class MainViewModel @Inject constructor(
     fun adminSetBlocked(userId: Long, block: Boolean) {
         val admin = _uiState.value.admin
         if (admin.busyUserId != null) return
+        val token = authRepository.cachedToken() ?: return
         _uiState.update { it.copy(admin = it.admin.copy(busyUserId = userId, actionError = null)) }
         viewModelScope.launch {
             try {
-                if (block) adminApi.blockUser(admin.key.trim(), userId) else adminApi.unblockUser(admin.key.trim(), userId)
-                val stats = adminApi.stats(admin.key.trim())
+                if (block) {
+                    adminApi.blockUser(token, admin.key.trim(), userId)
+                } else {
+                    adminApi.unblockUser(token, admin.key.trim(), userId)
+                }
+                val stats = adminApi.stats(token, admin.key.trim())
                 _uiState.update {
                     it.copy(admin = it.admin.copy(stats = stats, busyUserId = null, actionError = null))
                 }
@@ -3052,9 +3063,10 @@ class MainViewModel @Inject constructor(
         val admin = _uiState.value.admin
         if (!admin.authenticated) return
         val key = admin.key.trim()
+        val token = authRepository.cachedToken() ?: return
         viewModelScope.launch {
             try {
-                val version = adminApi.appVersion(key)
+                val version = adminApi.appVersion(token, key)
                 _uiState.update { it.copy(admin = it.admin.copy(appVersion = version, versionError = null)) }
             } catch (e: CancellationException) {
                 throw e
@@ -3114,13 +3126,20 @@ class MainViewModel @Inject constructor(
             return
         }
         val key = admin.key.trim()
+        val token = authRepository.cachedToken()
+        if (token == null) {
+            _uiState.update {
+                it.copy(admin = it.admin.copy(versionError = appContext.getString(R.string.admin_login_required)))
+            }
+            return
+        }
         _uiState.update {
             it.copy(admin = it.admin.copy(versionPublishing = true, versionError = null, versionMessage = null))
         }
         viewModelScope.launch {
             try {
-                adminApi.publishAppVersion(key, versionCode, name, url, notes.trim(), mandatory)
-                val appVersion = adminApi.appVersion(key)
+                adminApi.publishAppVersion(token, key, versionCode, name, url, notes.trim(), mandatory)
+                val appVersion = adminApi.appVersion(token, key)
                 _uiState.update {
                     it.copy(
                         admin = it.admin.copy(

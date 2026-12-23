@@ -515,10 +515,11 @@
     <string name="account_nickname_hint">1–30 个字符</string>
     <string name="account_error_nickname_length">昵称需为 1–30 个字符</string>
     <string name="admin_title">管理入口</string>
-    <string name="admin_key_note">管理员密钥仅用于本次管理，不会保存。</string>
-    <string name="admin_key_label">管理员密钥</string>
-    <string name="admin_key_required">请输入管理员密钥</string>
-    <string name="admin_key_wrong">密钥不正确</string>
+    <string name="admin_key_note">管理员密码仅用于本次管理，不会保存。</string>
+    <string name="admin_key_label">管理员密码</string>
+    <string name="admin_key_required">请输入管理员密码</string>
+    <string name="admin_login_required">请先登录账号再进入管理入口</string>
+    <string name="admin_key_wrong">管理员密码不正确</string>
     <string name="admin_enter">进入</string>
     <string name="admin_dashboard_title">管理后台</string>
     <string name="admin_refresh">刷新</string>

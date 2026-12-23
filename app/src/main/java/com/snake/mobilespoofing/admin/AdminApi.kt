@@ -4,7 +4,6 @@ import com.snake.mobilespoofing.BuildConfig
 import com.snake.mobilespoofing.net.httpCall
 import com.snake.mobilespoofing.update.AdminAppVersion
 import com.snake.mobilespoofing.update.AppVersionJson
-import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,20 +40,22 @@ data class AdminStatsDto(
 )
 
 /**
- * The live server's operator API (Basic auth: user `admin`, password = the admin key).
+ * The live server's operator API. The app sends its normal Bearer session token plus
+ * the admin key in `X-Admin-Key`; the server verifies both and rate-limits failures per user.
  *
- *  - `GET  /admin/api/stats`                 -> [AdminStatsDto]
- *  - `POST /admin/api/users/{id}/block`      -> `{ok:true}` (404 when there is no such user)
- *  - `POST /admin/api/users/{id}/unblock`    -> `{ok:true}`
- *  - `GET  /admin/api/app-version`           -> [AdminAppVersion] (latest + history)
- *  - `POST /admin/api/app-version`           -> `{ok:true}` (publishes a new version)
+ *  - `GET  /api/admin/stats`                 -> [AdminStatsDto]
+ *  - `POST /api/admin/users/{id}/block`      -> `{ok:true}` (404 when there is no such user)
+ *  - `POST /api/admin/users/{id}/unblock`    -> `{ok:true}`
+ *  - `GET  /api/admin/app-version`           -> [AdminAppVersion] (latest + history)
+ *  - `POST /api/admin/app-version`           -> `{ok:true}` (publishes a new version)
  */
 interface AdminApi {
-    suspend fun stats(key: String): AdminStatsDto
-    suspend fun blockUser(key: String, userId: Long)
-    suspend fun unblockUser(key: String, userId: Long)
-    suspend fun appVersion(key: String): AdminAppVersion
+    suspend fun stats(token: String, key: String): AdminStatsDto
+    suspend fun blockUser(token: String, key: String, userId: Long)
+    suspend fun unblockUser(token: String, key: String, userId: Long)
+    suspend fun appVersion(token: String, key: String): AdminAppVersion
     suspend fun publishAppVersion(
+        token: String,
         key: String,
         versionCode: Int,
         versionName: String,
@@ -70,9 +71,11 @@ class AdminApiException(val status: Int, override val message: String) : Excepti
 /** True when the admin key was rejected (HTTP 401 or 403). */
 val AdminApiException.isBadKey: Boolean get() = status == 401 || status == 403
 
-/** The `Authorization: Basic base64("admin:" + key)` header value. */
-fun adminBasicAuth(key: String): String =
-    "Basic " + Base64.getEncoder().encodeToString("admin:$key".toByteArray(Charsets.UTF_8))
+/** The headers for the app-side admin API: normal user session + admin key. */
+fun adminAuthHeaders(token: String, key: String): Map<String, String> = mapOf(
+    "Authorization" to "Bearer $token",
+    "X-Admin-Key" to key,
+)
 
 /** Parsing for the admin JSON shapes (org.json only, so it is plain-JVM unit-testable). */
 object AdminJson {
@@ -143,24 +146,25 @@ class HttpAdminApi(
     private val baseUrl: String = BuildConfig.API_BASE_URL,
 ) : AdminApi {
 
-    override suspend fun stats(key: String): AdminStatsDto =
-        call("GET", "/admin/api/stats", key) { AdminJson.parseStats(it) }
+    override suspend fun stats(token: String, key: String): AdminStatsDto =
+        call("GET", "/api/admin/stats", token, key) { AdminJson.parseStats(it) }
 
-    override suspend fun blockUser(key: String, userId: Long) {
-        call("POST", "/admin/api/users/$userId/block", key) { }
+    override suspend fun blockUser(token: String, key: String, userId: Long) {
+        call("POST", "/api/admin/users/$userId/block", token, key) { }
     }
 
-    override suspend fun unblockUser(key: String, userId: Long) {
-        call("POST", "/admin/api/users/$userId/unblock", key) { }
+    override suspend fun unblockUser(token: String, key: String, userId: Long) {
+        call("POST", "/api/admin/users/$userId/unblock", token, key) { }
     }
 
-    override suspend fun appVersion(key: String): AdminAppVersion =
-        call("GET", "/admin/api/app-version", key) { body ->
+    override suspend fun appVersion(token: String, key: String): AdminAppVersion =
+        call("GET", "/api/admin/app-version", token, key) { body ->
             AppVersionJson.parseAdmin(body)
                 ?: throw IllegalStateException("invalid app version response")
         }
 
     override suspend fun publishAppVersion(
+        token: String,
         key: String,
         versionCode: Int,
         versionName: String,
@@ -175,19 +179,20 @@ class HttpAdminApi(
             put("notes", notes)
             put("mandatory", mandatory)
         }.toString()
-        call("POST", "/admin/api/app-version", key, body = payload) { }
+        call("POST", "/api/admin/app-version", token, key, body = payload) { }
     }
 
     private suspend fun <T> call(
         method: String,
         path: String,
+        token: String,
         key: String,
         body: String? = null,
         parse: (String) -> T,
     ): T = httpCall(
         method = method,
         url = baseUrl.trim().trimEnd('/') + path,
-        headers = mapOf("Authorization" to adminBasicAuth(key)),
+        headers = adminAuthHeaders(token, key),
         body = body ?: if (method == "POST") "{}" else null,
         onError = { status, message -> AdminApiException(status, message) },
         parse = parse,

@@ -515,10 +515,11 @@
     <string name="account_nickname_hint">1–30 characters</string>
     <string name="account_error_nickname_length">Nickname must be 1–30 characters</string>
     <string name="admin_title">Admin</string>
-    <string name="admin_key_note">The admin key is used for this session only and is not saved.</string>
-    <string name="admin_key_label">Admin key</string>
-    <string name="admin_key_required">Enter the admin key</string>
-    <string name="admin_key_wrong">Incorrect key</string>
+    <string name="admin_key_note">The admin password is used for this session only and is not saved.</string>
+    <string name="admin_key_label">Admin password</string>
+    <string name="admin_key_required">Enter the admin password</string>
+    <string name="admin_login_required">Sign in to your account before opening Admin</string>
+    <string name="admin_key_wrong">Incorrect admin password</string>
     <string name="admin_enter">Enter</string>
     <string name="admin_dashboard_title">Admin dashboard</string>
     <string name="admin_refresh">Refresh</string>

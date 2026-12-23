@@ -70,9 +70,10 @@ class AdminJsonTest {
     }
 
     @Test
-    fun `basic auth header is base64 of admin colon key`() {
-        assertEquals("Basic YWRtaW46c2VjcmV0", adminBasicAuth("secret"))
-        assertTrue(adminBasicAuth("").startsWith("Basic "))
+    fun `admin auth headers carry the user bearer token and admin key`() {
+        val headers = adminAuthHeaders("tok", "secret")
+        assertEquals("Bearer tok", headers["Authorization"])
+        assertEquals("secret", headers["X-Admin-Key"])
     }
 
     @Test
