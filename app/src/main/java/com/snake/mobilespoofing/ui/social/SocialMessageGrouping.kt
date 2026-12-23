@@ -134,8 +134,13 @@ internal fun buildChatRows(
  * replied message) prepended to [text], so the server stores a normal text message.
  */
 internal fun formatReplyContent(replyTo: MessageDto, text: String): String =
-    "「引用 ${replyTo.senderNickname}: ${messagePreview(replyTo)}」\n$text"
+    "「引用 ${replyTo.displayName}: ${messagePreview(replyTo)}」\n$text"
 
-/** One-line text used in quote previews; image messages have no readable text content. */
+/** One-line text used in quote previews; media messages have no readable text content. */
 internal fun messagePreview(message: MessageDto, maxChars: Int = 40): String =
-    if (message.kind == "image") "[图片]" else message.content.take(maxChars).replace('\n', ' ')
+    when (message.kind) {
+        "image" -> "[图片]"
+        "voice" -> "[语音]"
+        "video" -> "[视频]"
+        else -> message.content.take(maxChars).replace('\n', ' ')
+    }

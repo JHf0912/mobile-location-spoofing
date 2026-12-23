@@ -3,6 +3,7 @@ package com.snake.mobilespoofing.net
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HttpJsonTest {
@@ -46,5 +47,12 @@ class HttpJsonTest {
         assertNull(json.stringOrNull("b"))
         assertEquals("x", json.stringOrEmpty("c"))
         assertEquals("", json.stringOrEmpty("missing"))
+    }
+
+    @Test
+    fun `upload timeout is more generous than the default request timeout`() {
+        assertEquals(10_000, HttpJson.TIMEOUT_MS)
+        assertEquals(60_000, HttpJson.UPLOAD_TIMEOUT_MS)
+        assertTrue(HttpJson.UPLOAD_TIMEOUT_MS > HttpJson.TIMEOUT_MS)
     }
 }

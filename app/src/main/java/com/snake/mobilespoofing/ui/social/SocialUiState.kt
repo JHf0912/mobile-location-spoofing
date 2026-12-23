@@ -60,6 +60,11 @@ data class SocialUiState(
     val friendsError: String? = null,
     val userQuery: String = "",
     val userResults: List<UserDto> = emptyList(),
+    /**
+     * The trimmed query [userResults] belongs to ("" when there are none). The UI must not render,
+     * and must not let the user tap, results whose query is not the text currently in the box.
+     */
+    val userResultsQuery: String = "",
     /** Users already sent a friend request to in this session (drives the 已发送 state). */
     val sentFriendRequestIds: Set<Long> = emptySet(),
     val searching: Boolean = false,
@@ -69,6 +74,13 @@ data class SocialUiState(
     // 编辑资料（昵称 / 头像）
     val profileSaving: Boolean = false,
     val avatarUploading: Boolean = false,
+
+    /** The contact whose 备注 dialog is open (null = closed). */
+    val remarkTarget: FriendDto? = null,
+    val remarkSaving: Boolean = false,
 ) {
     val isGroup: Boolean get() = activeConversationType == "group"
+
+    /** Sum of unread counts; drives the 聊天 tab badge. */
+    val totalUnread: Int get() = conversations.sumOf { it.unread }
 }

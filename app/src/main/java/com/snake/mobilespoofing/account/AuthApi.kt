@@ -99,6 +99,7 @@ class HttpAuthApi(
             "/api/me/avatar",
             token = token,
             body = JSONObject().put("data", Base64.getEncoder().encodeToString(imageBytes)),
+            timeoutMs = HttpJson.UPLOAD_TIMEOUT_MS,
         ) { AccountJson.parseMe(JSONObject(it)) }
 
     override suspend fun removeAvatar(token: String): AuthUser =
@@ -111,12 +112,14 @@ class HttpAuthApi(
         path: String,
         token: String? = null,
         body: JSONObject? = null,
+        timeoutMs: Int = HttpJson.TIMEOUT_MS,
         parse: (String) -> T,
     ): T = httpCall(
         method = method,
         url = url(path),
         headers = if (token == null) emptyMap() else mapOf("Authorization" to HttpJson.bearer(token)),
         body = body?.toString(),
+        timeoutMs = timeoutMs,
         onError = { status, message -> AuthApiException(status, message) },
         parse = parse,
     )

@@ -24,6 +24,12 @@ data class HttpTextResponse(val status: Int, val body: String)
 object HttpJson {
     const val TIMEOUT_MS = 10_000
 
+    /**
+     * Timeout for upload calls (chat media / avatar): a base64 body is several times the binary
+     * size and mobile uplinks are slow, so the 10 s default is too tight for `POST /api/media`.
+     */
+    const val UPLOAD_TIMEOUT_MS = 60_000
+
     /** Status used by the API clients when no HTTP response was received at all. */
     const val STATUS_NETWORK_ERROR = 0
 

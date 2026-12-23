@@ -122,7 +122,11 @@ internal fun AppTabShell(
         // The keyboard covers the bottom tabs while it is up; hiding them is what makes the
         // composer sit flush against the keyboard instead of one nav-bar height above it.
         if (!imeVisible) {
-            AppBottomNavBar(selected = tab, onSelected = viewModel::onTabSelected)
+            AppBottomNavBar(
+                selected = tab,
+                onSelected = viewModel::onTabSelected,
+                chatUnreadCount = uiState.social.totalUnread,
+            )
         }
     }
 }

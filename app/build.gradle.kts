@@ -117,8 +117,8 @@ android {
 
     defaultConfig {
         applicationId = "com.snake.mobilespoofing"
-        versionCode = 7
-        versionName = "0.1.7"
+        versionCode = 8
+        versionName = "0.1.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -181,6 +181,11 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.core)
 
     implementation(libs.kotlinx.coroutines.android)
+
+    // On-device chat video compression (H.264/AAC, ≤720p) before uploading to /api/media.
+    implementation(libs.androidx.media3.transformer)
+    implementation(libs.androidx.media3.effect)
+    implementation(libs.androidx.media3.common)
 
     implementation(libs.amap.maps)
     implementation(libs.amap.search)

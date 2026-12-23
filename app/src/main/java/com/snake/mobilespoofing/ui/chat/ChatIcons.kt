@@ -51,6 +51,18 @@ object ChatIcons {
                 "-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z",
         )
     }
+    val VideoCam: ImageVector by lazy {
+        chatIcon(
+            "ChatVideoCam",
+            "M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z",
+        )
+    }
+    val PlayArrow: ImageVector by lazy {
+        chatIcon("ChatPlayArrow", "M8 5v14l11-7z")
+    }
+    val Pause: ImageVector by lazy {
+        chatIcon("ChatPause", "M6 19h4V5H6v14zm8-14v14h4V5h-4z")
+    }
 
     private fun chatIcon(name: String, pathData: String): ImageVector =
         ImageVector.Builder(

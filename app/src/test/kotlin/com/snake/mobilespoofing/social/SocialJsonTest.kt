@@ -178,4 +178,50 @@ class SocialJsonTest {
         assertTrue(SocialApiException(401, "unauthorized").isUnauthorized)
         assertFalse(SocialApiException(403, "不是该会话成员").isUnauthorized)
     }
+
+    @Test
+    fun `parseConversations reads last_kind voice and video and the dm remark`() {
+        val list = SocialJson.parseConversations(
+            """
+                {"conversations":[
+                  {"id":1,"type":"dm","name":"bob","last_kind":"voice","last_content":"/media/a.m4a","remark":"老板"},
+                  {"id":2,"type":"dm","name":"carol","last_kind":"video","last_content":"/media/a.mp4"}
+                ]}
+            """.trimIndent(),
+        )
+        assertEquals("voice", list[0].lastKind)
+        assertEquals("老板", list[0].remark)
+        assertEquals("video", list[1].lastKind)
+        assertEquals("", list[1].remark)
+    }
+
+    @Test
+    fun `parseMessages reads the sender remark`() {
+        val list = SocialJson.parseMessages(
+            """{"messages":[{"id":10,"sender_id":2,"sender_nickname":"bob","sender_remark":"老板","kind":"voice","content":"/media/a.m4a","created_at":5}]}""",
+        )
+        assertEquals("老板", list.single().senderRemark)
+        assertEquals("voice", list.single().kind)
+        assertEquals("", SocialJson.parseMessages("""{"messages":[{"id":1,"sender_id":2,"sender_nickname":"bob","content":"hi","created_at":5}]}""").single().senderRemark)
+    }
+
+    @Test
+    fun `parseFriend user member and request read the remark`() {
+        assertEquals(
+            "老板",
+            SocialJson.parseFriends("""{"friends":[{"id":2,"nickname":"bob","remark":"老板"}]}""").single().remark,
+        )
+        assertEquals(
+            "老板",
+            SocialJson.parseUsers("""{"users":[{"id":2,"nickname":"bob","remark":"老板"}]}""").single().remark,
+        )
+        assertEquals(
+            "老板",
+            SocialJson.parseMembers("""{"members":[{"id":2,"nickname":"bob","remark":"老板"}]}""").single().remark,
+        )
+        assertEquals(
+            "老板",
+            SocialJson.parseFriendRequests("""{"requests":[{"id":1,"from_id":2,"from_nickname":"bob","created_at":5,"remark":"老板"}]}""").single().remark,
+        )
+    }
 }

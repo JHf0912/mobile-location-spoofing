@@ -58,4 +58,18 @@ class SocialConversationHelpersTest {
         val ids = linkedSetOf(3L, 4L)
         assertEquals(ids, parseIdSet(encodeIdSet(ids)))
     }
+
+    @Test
+    fun `query matches a dm remark instead of the raw nickname`() {
+        val bob = ConversationDto(id = 1, type = "dm", name = "bob", remark = "老板")
+        val carol = conversation(2, "carol")
+        assertEquals(listOf(bob), filterConversations(listOf(bob, carol), "老板"))
+        assertTrue(filterConversations(listOf(bob, carol), "bob").isEmpty())
+    }
+
+    @Test
+    fun `media last_kind is searchable by its placeholder`() {
+        val voice = ConversationDto(id = 1, type = "dm", name = "bob", lastKind = "voice", lastContent = "/media/a.m4a")
+        assertEquals(listOf(voice), filterConversations(listOf(voice), "[语音]"))
+    }
 }

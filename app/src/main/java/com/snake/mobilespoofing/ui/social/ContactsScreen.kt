@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +55,9 @@ fun ContactsScreen(
     onAcceptRequest: (Long) -> Unit,
     onOpenFriend: (String) -> Unit,
     onOpenAddFriend: () -> Unit,
+    onOpenRemark: (FriendDto) -> Unit,
+    onCloseRemark: () -> Unit,
+    onSaveRemark: (String) -> Unit,
     onClearActionMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -94,8 +98,8 @@ fun ContactsScreen(
 
         val grouped = remember(social.friends) {
             social.friends
-                .sortedWith(compareBy({ initialOf(it.nickname) == "#" }, { initialOf(it.nickname) }, { it.nickname.lowercase() }))
-                .groupBy { initialOf(it.nickname) }
+                .sortedWith(compareBy({ initialOf(it.displayName) == "#" }, { initialOf(it.displayName) }, { it.displayName.lowercase() }))
+                .groupBy { initialOf(it.displayName) }
         }
 
         LazyColumn(
@@ -176,7 +180,19 @@ fun ContactsScreen(
         FriendProfileCard(friend = friend, onDismiss = { selectedFriend = null }, onMessage = {
             selectedFriend = null
             onOpenFriend(friend.nickname)
+        }, onSetRemark = {
+            selectedFriend = null
+            onOpenRemark(friend)
         })
+    }
+
+    social.remarkTarget?.let { target ->
+        RemarkDialog(
+            friend = target,
+            saving = social.remarkSaving,
+            onDismiss = onCloseRemark,
+            onSave = onSaveRemark,
+        )
     }
 }
 
@@ -195,10 +211,13 @@ private fun ContactRow(friend: FriendDto, onClick: () -> Unit) {
             .padding(horizontal = AppSpacing.xl, vertical = AppSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SocialAvatar(name = friend.nickname, url = friend.avatarUrl, size = 44.dp)
+        SocialAvatar(name = friend.displayName, url = friend.avatarUrl, size = 44.dp)
         Spacer(Modifier.width(AppSpacing.md))
         Column(Modifier.weight(1f)) {
-            Text(friend.nickname, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(friend.displayName, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (friend.remark.isNotBlank()) {
+                Text(friend.nickname, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (friend.userCode.isNotBlank()) {
                 Text("ID：${friend.userCode}", style = MaterialTheme.typography.bodySmall, color = colors.muted)
             }
@@ -208,23 +227,84 @@ private fun ContactRow(friend: FriendDto, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FriendProfileCard(friend: FriendDto, onDismiss: () -> Unit, onMessage: () -> Unit) {
+private fun FriendProfileCard(
+    friend: FriendDto,
+    onDismiss: () -> Unit,
+    onMessage: () -> Unit,
+    onSetRemark: () -> Unit,
+) {
     val colors = MaterialTheme.appColors
     AlertDialog(
         onDismissRequest = onDismiss,
         title = null,
         text = {
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                SocialAvatar(name = friend.nickname, url = friend.avatarUrl, size = 80.dp)
+                SocialAvatar(name = friend.displayName, url = friend.avatarUrl, size = 80.dp)
                 Spacer(Modifier.size(AppSpacing.md))
-                Text(friend.nickname, style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(friend.displayName, style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                if (friend.remark.isNotBlank()) {
+                    Text(
+                        text = "昵称：${friend.nickname}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                }
                 if (friend.userCode.isNotBlank()) {
                     Text("ID：${friend.userCode}", style = MaterialTheme.typography.bodySmall, color = colors.muted)
                 }
             }
         },
         confirmButton = { TextButton(onClick = onMessage) { Text("发消息") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onSetRemark) {
+                    Text(androidx.compose.ui.res.stringResource(com.snake.mobilespoofing.R.string.social_remark_button))
+                }
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
+        },
+    )
+}
+
+/** The 设置备注 editor: pre-filled with the current remark; an empty value clears it. */
+@Composable
+private fun RemarkDialog(
+    friend: FriendDto,
+    saving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var remark by rememberSaveable(friend.id) { mutableStateOf(friend.remark) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(androidx.compose.ui.res.stringResource(com.snake.mobilespoofing.R.string.social_remark_title)) },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                Text(friend.nickname, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.appColors.muted)
+                OutlinedTextField(
+                    value = remark,
+                    onValueChange = { remark = it.take(30) },
+                    modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.sm),
+                    singleLine = true,
+                    label = {
+                        Text(androidx.compose.ui.res.stringResource(com.snake.mobilespoofing.R.string.social_remark_hint))
+                    },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(remark) }, enabled = !saving) {
+                Text(if (saving) "保存中…" else "确定")
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { remark = "" }, enabled = !saving) {
+                    Text(androidx.compose.ui.res.stringResource(com.snake.mobilespoofing.R.string.social_remark_clear))
+                }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
     )
 }
 
@@ -244,10 +324,13 @@ private fun NewFriendsPage(requests: List<com.snake.mobilespoofing.social.Friend
                         modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.xl, vertical = AppSpacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        SocialAvatar(name = request.fromNickname, url = request.avatarUrl, size = 44.dp)
+                        SocialAvatar(name = request.displayName, url = request.avatarUrl, size = 44.dp)
                         Spacer(Modifier.width(AppSpacing.md))
                         Column(Modifier.weight(1f)) {
-                            Text(request.fromNickname, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+                            Text(request.displayName, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+                            if (request.remark.isNotBlank()) {
+                                Text(request.fromNickname, style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                            }
                             if (request.fromUserCode.isNotBlank()) {
                                 Text("ID：${request.fromUserCode}", style = MaterialTheme.typography.bodySmall, color = colors.muted)
                             }

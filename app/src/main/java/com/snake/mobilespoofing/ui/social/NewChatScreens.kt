@@ -49,7 +49,11 @@ fun NewChatScreen(
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) { onReload() }
     val list = remember(social.friends, query) {
-        social.friends.filter { query.isBlank() || it.nickname.contains(query.trim(), ignoreCase = true) || it.userCode.contains(query.trim(), ignoreCase = true) }
+        social.friends.filter {
+            query.isBlank() ||
+                it.displayName.contains(query.trim(), ignoreCase = true) ||
+                it.userCode.contains(query.trim(), ignoreCase = true)
+        }
     }
     Column(modifier.fillMaxSize()) {
         ScreenTopBar(title = "发起聊天", onBack = onBack)
@@ -72,10 +76,10 @@ fun NewChatScreen(
                         .padding(horizontal = AppSpacing.xl, vertical = AppSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SocialAvatar(name = friend.nickname, url = friend.avatarUrl, size = 44.dp)
+                    SocialAvatar(name = friend.displayName, url = friend.avatarUrl, size = 44.dp)
                     Spacer(Modifier.width(AppSpacing.md))
                     Column(Modifier.weight(1f)) {
-                        Text(friend.nickname, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(friend.displayName, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (friend.userCode.isNotBlank()) Text("ID：${friend.userCode}", style = MaterialTheme.typography.bodySmall, color = colors.muted)
                     }
                     Text("发消息", style = MaterialTheme.typography.labelMedium, color = colors.muted)
@@ -101,7 +105,7 @@ fun NewGroupScreen(
     var selected by rememberSaveable { mutableStateOf(setOf<String>()) }
     LaunchedEffect(Unit) { onReload() }
     val list = remember(social.friends, query) {
-        social.friends.filter { query.isBlank() || it.nickname.contains(query.trim(), ignoreCase = true) }
+        social.friends.filter { query.isBlank() || it.displayName.contains(query.trim(), ignoreCase = true) }
     }
     Column(modifier.fillMaxSize()) {
         ScreenTopBar(title = "发起群聊", onBack = onBack)
@@ -133,9 +137,9 @@ fun NewGroupScreen(
                     Checkbox(checked = checked, onCheckedChange = { on ->
                         selected = if (on) selected + friend.nickname else selected - friend.nickname
                     })
-                    SocialAvatar(name = friend.nickname, url = friend.avatarUrl, size = 44.dp)
+                    SocialAvatar(name = friend.displayName, url = friend.avatarUrl, size = 44.dp)
                     Spacer(Modifier.width(AppSpacing.md))
-                    Text(friend.nickname, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+                    Text(friend.displayName, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
                 }
             }
         }

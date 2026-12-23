@@ -31,8 +31,17 @@ interface SocialApi {
     /** POST /api/conversations/{id}/messages `{content,kind}` -> `{id}`; kind is text/system/image. */
     suspend fun sendMessage(token: String, conversationId: Long, content: String, kind: String = "text"): Long
 
-    /** POST /api/media `{data:base64}` -> `{url}`. Uploads one chat image (JPG/PNG/WebP, ≤2 MB). */
+    /**
+     * POST /api/media `{data:base64,kind}` -> `{url}`. Uploads one chat image (JPG/PNG/WebP, ≤5 MB).
+     * [kind] is `image`; kept as a separate method for call-site clarity.
+     */
     suspend fun uploadImage(token: String, imageBytes: ByteArray): String
+
+    /**
+     * POST /api/media `{data:base64,kind}` -> `{url}`; [kind] is `image` / `voice` / `video`.
+     * The server rejects payloads over 5 MB, so the caller must compress first.
+     */
+    suspend fun uploadMedia(token: String, bytes: ByteArray, kind: String): String
 
     /** POST /api/conversations `{type:"dm",nickname}` -> `{conversation_id,type}`; returns the conversation id. */
     suspend fun createDm(token: String, nickname: String): Long
@@ -66,6 +75,9 @@ interface SocialApi {
 
     /** GET /api/friends -> `{friends:[{id,nickname}]}`. */
     suspend fun listFriends(token: String): List<FriendDto>
+
+    /** POST /api/friends/remark `{user_id,remark}` -> `{ok:true}`; a blank remark clears it. */
+    suspend fun setRemark(token: String, userId: Long, remark: String)
 }
 
 /**
@@ -108,11 +120,18 @@ class HttpSocialApi(
         ) { SocialJson.parseMessageId(it) }
 
     override suspend fun uploadImage(token: String, imageBytes: ByteArray): String =
+        uploadMedia(token, imageBytes, kind = "image")
+
+    override suspend fun uploadMedia(token: String, bytes: ByteArray, kind: String): String =
         call(
             "POST",
             "/api/media",
             token,
-            JSONObject().put("data", Base64.getEncoder().encodeToString(imageBytes)),
+            JSONObject().apply {
+                put("data", Base64.getEncoder().encodeToString(bytes))
+                put("kind", kind)
+            },
+            timeoutMs = HttpJson.UPLOAD_TIMEOUT_MS,
         ) { SocialJson.parseMediaUrl(it) }
 
     override suspend fun createDm(token: String, nickname: String): Long =
@@ -184,17 +203,31 @@ class HttpSocialApi(
     override suspend fun listFriends(token: String): List<FriendDto> =
         call("GET", "/api/friends", token) { SocialJson.parseFriends(it) }
 
+    override suspend fun setRemark(token: String, userId: Long, remark: String) {
+        call(
+            "POST",
+            "/api/friends/remark",
+            token,
+            JSONObject().apply {
+                put("user_id", userId)
+                put("remark", remark)
+            },
+        ) { SocialJson.parseOk(it) }
+    }
+
     private suspend fun <T> call(
         method: String,
         path: String,
         token: String,
         body: JSONObject? = null,
+        timeoutMs: Int = HttpJson.TIMEOUT_MS,
         parse: (String) -> T,
     ): T = httpCall(
         method = method,
         url = baseUrl.trim().trimEnd('/') + path,
         headers = mapOf("Authorization" to HttpJson.bearer(token)),
         body = body?.toString(),
+        timeoutMs = timeoutMs,
         onError = { status, message -> SocialApiException(status, message) },
         parse = parse,
     )

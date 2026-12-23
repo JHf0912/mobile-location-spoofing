@@ -26,6 +26,7 @@ object SocialJson {
         lastReadId = json.longOrZero("last_read_id"),
         avatarUrl = json.stringOrEmpty("avatar_url"),
         lastKind = json.stringOrNull("last_kind"),
+        remark = json.stringOrEmpty("remark"),
     )
 
     fun parseConversations(body: String?): List<ConversationDto> =
@@ -41,6 +42,7 @@ object SocialJson {
         content = json.stringOrEmpty("content"),
         createdAt = json.longOrZero("created_at"),
         senderAvatarUrl = json.stringOrEmpty("sender_avatar_url"),
+        senderRemark = json.stringOrEmpty("sender_remark"),
     )
 
     fun parseMessages(body: String?): List<MessageDto> =
@@ -56,6 +58,7 @@ object SocialJson {
         nickname = json.stringOrEmpty("nickname"),
         userCode = json.stringOrEmpty("user_code"),
         avatarUrl = json.stringOrEmpty("avatar_url"),
+        remark = json.stringOrEmpty("remark"),
     )
 
     fun parseFriends(body: String?): List<FriendDto> =
@@ -68,6 +71,7 @@ object SocialJson {
         createdAt = json.longOrZero("created_at"),
         fromUserCode = json.stringOrEmpty("from_user_code"),
         avatarUrl = json.stringOrEmpty("avatar_url"),
+        remark = json.stringOrEmpty("remark"),
     )
 
     fun parseFriendRequests(body: String?): List<FriendRequestDto> =
@@ -80,6 +84,7 @@ object SocialJson {
         nickname = json.stringOrEmpty("nickname"),
         role = json.stringOrEmpty("role").ifBlank { "member" },
         avatarUrl = json.stringOrEmpty("avatar_url"),
+        remark = json.stringOrEmpty("remark"),
     )
 
     fun parseMembers(body: String?): List<MemberDto> =
@@ -93,6 +98,7 @@ object SocialJson {
         // `user_code` on the wire; tolerate camelCase and default to "" when absent/blank.
         userCode = json.stringOrEmpty("user_code").ifBlank { json.stringOrEmpty("userCode") }.trim(),
         avatarUrl = json.stringOrEmpty("avatar_url"),
+        remark = json.stringOrEmpty("remark"),
     )
 
     fun parseUsers(body: String?): List<UserDto> =

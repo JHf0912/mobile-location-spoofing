@@ -10,6 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.ui.AppTab
 import com.snake.mobilespoofing.ui.theme.appColors
+import com.snake.mobilespoofing.ui.social.unreadBadge
 
 /**
  * The bottom-tab shell's navigation bar: four equal Material3 tabs —
@@ -31,16 +34,31 @@ fun AppBottomNavBar(
     selected: AppTab,
     onSelected: (AppTab) -> Unit,
     modifier: Modifier = Modifier,
+    /** Total unread conversations; shown as a badge on the 聊天 tab (0 hides it). */
+    chatUnreadCount: Int = 0,
 ) {
     val colors = MaterialTheme.appColors
 
     NavigationBar(modifier = modifier, containerColor = colors.surface) {
         AppTab.entries.forEach { tab ->
             val label = stringResource(tab.labelRes())
+            val badgeCount = if (tab == AppTab.CHAT) chatUnreadCount else 0
             NavigationBarItem(
                 selected = selected == tab,
                 onClick = { onSelected(tab) },
-                icon = { Icon(imageVector = tab.icon(), contentDescription = label) },
+                icon = {
+                    if (badgeCount > 0) {
+                        BadgedBox(
+                            badge = {
+                                Badge { Text(text = unreadBadge(badgeCount)) }
+                            },
+                        ) {
+                            Icon(imageVector = tab.icon(), contentDescription = label)
+                        }
+                    } else {
+                        Icon(imageVector = tab.icon(), contentDescription = label)
+                    }
+                },
                 label = { Text(text = label, maxLines = 1) },
                 alwaysShowLabel = true,
                 colors = NavigationBarItemDefaults.colors(

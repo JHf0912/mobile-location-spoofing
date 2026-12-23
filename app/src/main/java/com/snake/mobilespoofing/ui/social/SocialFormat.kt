@@ -1,6 +1,11 @@
 package com.snake.mobilespoofing.ui.social
 
 import com.snake.mobilespoofing.social.ConversationDto
+import com.snake.mobilespoofing.social.FriendDto
+import com.snake.mobilespoofing.social.FriendRequestDto
+import com.snake.mobilespoofing.social.MemberDto
+import com.snake.mobilespoofing.social.MessageDto
+import com.snake.mobilespoofing.social.UserDto
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -30,7 +35,82 @@ internal fun formatSocialTime(raw: Long, nowMillis: Long = System.currentTimeMil
 /** A short unread badge: 99+ above 99. */
 internal fun unreadBadge(count: Int): String = if (count > 99) "99+" else count.toString()
 
-/** Live list filter: match name or last message text; a blank query returns the list unchanged. */
+/** A compact voice-message length: `8″` under a minute, `1:05″` above it. */
+internal fun formatVoiceDuration(durationMs: Long): String {
+    val seconds = (durationMs / 1_000L).coerceAtLeast(0L)
+    return if (seconds < 60L) {
+        "${seconds}″"
+    } else {
+        String.format(java.util.Locale.US, "%d:%02d″", seconds / 60L, seconds % 60L)
+    }
+}
+
+/**
+ * The name to show for a person: the caller's remark when it is set, otherwise the nickname.
+ *
+ * Remarks are a display-only alias. They must never be used as an API identifier: creating a dm /
+ * group or adding a member still goes through the real nickname.
+ */
+internal fun displayNameOf(remark: String?, nickname: String): String {
+    val trimmed = remark?.trim().orEmpty()
+    return if (trimmed.isEmpty()) nickname else trimmed
+}
+
+/** Display name of a dm peer; group conversations keep their group name. */
+internal val ConversationDto.displayName: String
+    get() = if (type == "dm") displayNameOf(remark, name) else name
+
+internal val FriendDto.displayName: String get() = displayNameOf(remark, nickname)
+
+internal val UserDto.displayName: String get() = displayNameOf(remark, nickname)
+
+internal val MemberDto.displayName: String get() = displayNameOf(remark, nickname)
+
+internal val FriendRequestDto.displayName: String get() = displayNameOf(remark, fromNickname)
+
+internal val MessageDto.displayName: String get() = displayNameOf(senderRemark, senderNickname)
+
+/**
+ * The remark to stamp on a locally synthesized dm row (after `POST /api/conversations`) for
+ * [nickname], looked up in the contacts and the most recent user-search results. Remarks are
+ * display-only: [nickname] stays the API identifier. Empty when neither list knows the user or the
+ * remark is blank.
+ */
+internal fun remarkForNickname(
+    nickname: String,
+    friends: List<FriendDto>,
+    users: List<UserDto> = emptyList(),
+): String {
+    val fromFriends = friends.firstOrNull { it.nickname == nickname }?.remark
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    if (fromFriends != null) return fromFriends
+    return users.firstOrNull { it.nickname == nickname }?.remark?.trim().orEmpty()
+}
+
+/**
+ * True when the result set tagged with [resultsQuery] answers the text currently in the search box
+ * ([input]). A blank box, or results fetched for an older query, are never current — the UI must
+ * not render (or let the user tap) them.
+ */
+internal fun areSearchResultsCurrent(resultsQuery: String, input: String): Boolean {
+    val trimmed = input.trim()
+    return trimmed.isNotEmpty() && resultsQuery == trimmed
+}
+
+/**
+ * Chat-list preview for a conversation, or null when there is nothing to show yet. Media messages
+ * have a server URL as their content, so they get a bracketed placeholder instead.
+ */
+internal fun conversationPreview(lastKind: String?, lastContent: String?): String? =
+    when (lastKind) {
+        "image" -> "[图片]"
+        "voice" -> "[语音]"
+        "video" -> "[视频]"
+        else -> lastContent
+    }
+
+/** Live list filter: match display name or last message text; blank query returns the list as-is. */
 internal fun filterConversations(
     conversations: List<ConversationDto>,
     query: String,
@@ -38,8 +118,10 @@ internal fun filterConversations(
     val q = query.trim()
     if (q.isEmpty()) return conversations
     return conversations.filter { conversation ->
-        conversation.name.contains(q, ignoreCase = true) ||
-            conversation.lastContent?.contains(q, ignoreCase = true) == true
+        conversation.displayName.contains(q, ignoreCase = true) ||
+            conversation.lastContent?.contains(q, ignoreCase = true) == true ||
+            conversationPreview(conversation.lastKind, conversation.lastContent)
+                ?.contains(q, ignoreCase = true) == true
     }
 }
 

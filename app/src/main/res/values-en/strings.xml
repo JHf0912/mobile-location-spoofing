@@ -635,4 +635,43 @@
     <string name="place_search_no_result">No place found. Try another keyword.</string>
     <string name="place_search_error">Search failed. Check your connection and try again.</string>
     <string name="place_search_retry">Retry</string>
+
+    <!-- v0.1.8 voice / video / remark / notifications -->
+    <string name="social_media_too_large">File is over %1$dMB and cannot be sent</string>
+    <string name="social_remark_button">Set remark</string>
+    <string name="social_remark_title">Set remark</string>
+    <string name="social_remark_hint">Remark (blank restores the nickname)</string>
+    <string name="social_remark_saved">Remark updated to \"%1$s\"</string>
+    <string name="social_remark_clear">Clear</string>
+    <string name="social_voice_play">Play voice message</string>
+    <string name="social_voice_pause">Pause voice message</string>
+    <string name="social_voice_label">Voice</string>
+    <string name="social_voice_failed">Could not load voice message</string>
+    <string name="social_voice_recording">Recording… %1$d s</string>
+    <string name="social_voice_record_hint">Tap the mic to record</string>
+    <string name="social_voice_send">Send voice</string>
+    <string name="social_voice_cancel">Cancel recording</string>
+    <string name="social_voice_start_failed">Could not start recording. Try again.</string>
+    <string name="social_voice_empty">Recording too short. Try again.</string>
+    <string name="social_video_play">Play video</string>
+    <string name="social_video_label">Video</string>
+    <string name="social_send_video">Send video</string>
+    <string name="social_video_compressing">Compressing video…</string>
+    <string name="social_video_compress_failed">Video compression failed: %1$s</string>
+    <string name="social_video_pick_failed">Could not read the video. Try another one.</string>
+    <string name="social_member_search_hint">Search nickname / user ID to add a member</string>
+    <string name="social_member_search_empty">No user found</string>
+    <string name="social_member_search_add">Add</string>
+    <string name="social_member_search_results_for">Results for “%1$s”</string>
+    <string name="social_member_add_by_nickname">Add by nickname \"%1$s\"</string>
+    <string name="social_member_already">Already in group</string>
+    <string name="notification_channel_service">Message service</string>
+    <string name="notification_channel_service_desc">Stay online to receive new messages</string>
+    <string name="notification_channel_messages">New messages</string>
+    <string name="notification_channel_messages_desc">Alerts for new messages</string>
+    <string name="notification_service_title">Message notifications</string>
+    <string name="notification_service_text">Receiving new messages</string>
+    <string name="notification_messages_title">New messages</string>
+    <string name="notification_messages_text">You have %1$d unread messages</string>
+    <string name="social_tab_unread">Chat, %1$d unread</string>
 </resources>

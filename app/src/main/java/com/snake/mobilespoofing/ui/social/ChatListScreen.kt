@@ -277,7 +277,7 @@ private fun ConversationRow(
                 modifier = Modifier.fillMaxWidth().padding(AppSpacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SocialAvatar(name = conversation.name, url = conversation.avatarUrl, size = 48.dp)
+                SocialAvatar(name = conversation.displayName, url = conversation.avatarUrl, size = 48.dp)
                 Spacer(Modifier.width(AppSpacing.md))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -290,7 +290,7 @@ private fun ConversationRow(
                             )
                         }
                         Text(
-                            text = conversation.name.ifBlank { stringResource(R.string.social_untitled) },
+                            text = conversation.displayName.ifBlank { stringResource(R.string.social_untitled) },
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.ink,
                             maxLines = 1,
@@ -298,11 +298,8 @@ private fun ConversationRow(
                         )
                     }
                     Text(
-                        text = if (conversation.lastKind == "image") {
-                            "[图片]"
-                        } else {
-                            conversation.lastContent ?: stringResource(R.string.social_no_message_yet)
-                        },
+                        text = conversationPreview(conversation.lastKind, conversation.lastContent)
+                            ?: stringResource(R.string.social_no_message_yet),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted,
                         maxLines = 1,

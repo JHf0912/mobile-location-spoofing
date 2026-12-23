@@ -635,4 +635,43 @@
     <string name="place_search_no_result">没有找到相关地点，试试换个关键词</string>
     <string name="place_search_error">搜索失败，请检查网络后重试</string>
     <string name="place_search_retry">重试</string>
+
+    <!-- v0.1.8 语音 / 视频 / 备注 / 通知 -->
+    <string name="social_media_too_large">文件超过 %1$dMB，无法发送</string>
+    <string name="social_remark_button">设置备注</string>
+    <string name="social_remark_title">设置备注</string>
+    <string name="social_remark_hint">备注（留空则恢复原昵称）</string>
+    <string name="social_remark_saved">备注已更新为「%1$s」</string>
+    <string name="social_remark_clear">清空</string>
+    <string name="social_voice_play">播放语音</string>
+    <string name="social_voice_pause">暂停语音</string>
+    <string name="social_voice_label">语音</string>
+    <string name="social_voice_failed">语音加载失败</string>
+    <string name="social_voice_recording">正在录音… %1$d 秒</string>
+    <string name="social_voice_record_hint">点麦克风开始录音</string>
+    <string name="social_voice_send">发送语音</string>
+    <string name="social_voice_cancel">取消录音</string>
+    <string name="social_voice_start_failed">录音启动失败，请重试</string>
+    <string name="social_voice_empty">录音太短，请重试</string>
+    <string name="social_video_play">播放视频</string>
+    <string name="social_video_label">视频</string>
+    <string name="social_send_video">发送视频</string>
+    <string name="social_video_compressing">视频压缩中…</string>
+    <string name="social_video_compress_failed">视频压缩失败：%1$s</string>
+    <string name="social_video_pick_failed">视频读取失败，请换一个试试</string>
+    <string name="social_member_search_hint">搜索昵称 / 用户ID 添加成员</string>
+    <string name="social_member_search_empty">没有找到用户</string>
+    <string name="social_member_search_add">添加</string>
+    <string name="social_member_search_results_for">「%1$s」的搜索结果</string>
+    <string name="social_member_add_by_nickname">按昵称「%1$s」添加</string>
+    <string name="social_member_already">已在群内</string>
+    <string name="notification_channel_service">消息接收</string>
+    <string name="notification_channel_service_desc">保持在线接收新消息</string>
+    <string name="notification_channel_messages">新消息</string>
+    <string name="notification_channel_messages_desc">收到新消息时提醒</string>
+    <string name="notification_service_title">消息通知</string>
+    <string name="notification_service_text">正在接收新消息</string>
+    <string name="notification_messages_title">新消息</string>
+    <string name="notification_messages_text">你有 %1$d 条未读消息</string>
+    <string name="social_tab_unread">聊天，%1$d 条未读</string>
 </resources>

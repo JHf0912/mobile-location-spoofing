@@ -37,6 +37,8 @@ activityCompose = "1.13.0"
 composeBom = "2026.09.00"
 material = "1.14.0"
 room = "2.8.5"
+# Media3 Transformer: on-device H.264/AAC transcode before uploading a chat video.
+media3 = "1.11.2"
 
 # Google Play services
 playServicesLocation = "21.4.0"
@@ -78,6 +80,11 @@ google-android-material = { module = "com.google.android.material:material", ver
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+
+# Media3 (chat video compression / transcode)
+androidx-media3-transformer = { module = "androidx.media3:media3-transformer", version.ref = "media3" }
+androidx-media3-effect = { module = "androidx.media3:media3-effect", version.ref = "media3" }
+androidx-media3-common = { module = "androidx.media3:media3-common", version.ref = "media3" }
 
 # Play services
 google-play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }

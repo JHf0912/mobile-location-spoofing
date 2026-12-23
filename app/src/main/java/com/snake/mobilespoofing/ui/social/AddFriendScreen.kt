@@ -49,6 +49,10 @@ fun AddFriendScreen(
     val social = uiState.social
     LaunchedEffect(Unit) { onReload() }
     val friendIds = remember(social.friends) { social.friends.map { it.id }.toSet() }
+    // Results are tagged with the query they belong to: as soon as the input changes they are
+    // stale and must neither be shown nor tappable until the new search answers.
+    val resultsMatchQuery = areSearchResultsCurrent(social.userResultsQuery, social.userQuery)
+    val visibleResults = if (!social.searching && resultsMatchQuery) social.userResults else emptyList()
 
     Column(modifier.fillMaxSize()) {
         ScreenTopBar(title = "添加朋友", onBack = onBack)
@@ -81,7 +85,9 @@ fun AddFriendScreen(
         if (social.searching) {
             CircularProgressIndicator(Modifier.padding(AppSpacing.xl), strokeWidth = 2.dp)
         }
-        if (social.userResults.isEmpty() && social.userQuery.isNotBlank() && !social.searching && social.searchError == null) {
+        if (resultsMatchQuery && visibleResults.isEmpty() && social.userQuery.isNotBlank() &&
+            !social.searching && social.searchError == null
+        ) {
             Text(
                 text = "没有找到这个用户",
                 modifier = Modifier.padding(horizontal = AppSpacing.xl),
@@ -94,15 +100,18 @@ fun AddFriendScreen(
             contentPadding = PaddingValues(vertical = AppSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            items(social.userResults, key = { "search-${it.id}" }) { user ->
+            items(visibleResults, key = { "search-${it.id}" }) { user ->
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.xl, vertical = AppSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SocialAvatar(name = user.nickname, url = user.avatarUrl, size = 44.dp)
+                    SocialAvatar(name = user.displayName, url = user.avatarUrl, size = 44.dp)
                     Spacer(Modifier.width(AppSpacing.md))
                     Column(Modifier.weight(1f)) {
-                        Text(user.nickname, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(user.displayName, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (user.remark.isNotBlank()) {
+                            Text(user.nickname, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Text(
                             text = if (user.userCode.isNotBlank()) "ID：${user.userCode}" else "#${user.id}",
                             style = MaterialTheme.typography.bodySmall,

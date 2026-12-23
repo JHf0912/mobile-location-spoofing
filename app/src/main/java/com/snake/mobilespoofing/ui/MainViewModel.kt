@@ -104,6 +104,9 @@ import com.snake.mobilespoofing.ui.scenario.currentScenarioPoints
 import com.snake.mobilespoofing.ui.scenario.scenarioDraftError
 import com.snake.mobilespoofing.ui.scenario.scenarioEditorValues
 import com.snake.mobilespoofing.ui.scenario.scenarioNameError
+import com.snake.mobilespoofing.ui.social.displayName
+import com.snake.mobilespoofing.ui.social.displayNameOf
+import com.snake.mobilespoofing.ui.social.remarkForNickname
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -158,6 +161,12 @@ class MainViewModel @Inject constructor(
 
     /** The running APK download, so a 「取消下载」 or dismiss can cancel it cooperatively. */
     private var updateDownloadJob: Job? = null
+
+    /**
+     * The in-flight user search (group-member picker / 添加朋友). A query change or a newer search
+     * cancels it so a slow answer for an older query can never land in the current results.
+     */
+    private var userSearchJob: Job? = null
 
     /** The startup fix is requested at most once per ViewModel, never on every resume. */
     private var defaultLocationRequested = false
@@ -1433,6 +1442,11 @@ class MainViewModel @Inject constructor(
 
     /** Clears everything that only exists while a session is signed in. */
     private fun onSessionCleared() {
+        userSearchJob?.cancel()
+        userSearchJob = null
+        // The next account must not be compared with this one's unread baseline (also drops any
+        // pending "new messages" notification).
+        com.snake.mobilespoofing.service.MessageNotificationService.clearState(appContext)
         _uiState.update {
             it.copy(
                 account = it.account.copy(user = null, error = null, checking = false),
@@ -1929,7 +1943,9 @@ class MainViewModel @Inject constructor(
             it.copy(
                 social = it.social.copy(
                     activeConversationId = conversation.id,
-                    activeConversationName = conversation.name,
+                    // The display name (a dm's remark when set) is what the title should fall back
+                    // to before the refreshed conversation row arrives.
+                    activeConversationName = conversation.displayName,
                     activeConversationType = conversation.type,
                     messages = emptyList(),
                     messagesLoading = true,
@@ -2143,23 +2159,56 @@ class MainViewModel @Inject constructor(
      * `kind=image` message whose content is the returned server-relative URL.
      */
     fun sendSocialImage(imageBytes: ByteArray) {
+        sendSocialMedia(imageBytes, kind = "image")
+    }
+
+    /** Sends a recorded voice clip: upload it to /api/media (kind=voice), then post the message. */
+    fun sendSocialVoice(voiceBytes: ByteArray) {
+        sendSocialMedia(voiceBytes, kind = "voice")
+    }
+
+    /** Sends a locally compressed gallery video: upload kind=video first, then post the message. */
+    fun sendSocialVideo(videoBytes: ByteArray) {
+        sendSocialMedia(videoBytes, kind = "video")
+    }
+
+    /**
+     * Uploads one media blob for the open conversation and appends the message locally. The
+     * 5 MB ceiling is enforced here as well as in the pickers so an oversized blob can never be
+     * sent even if a caller skips local compression.
+     */
+    private fun sendSocialMedia(bytes: ByteArray, kind: String) {
         val social = _uiState.value.social
         val conversationId = social.activeConversationId ?: return
         if (social.sending) return
+        if (bytes.isEmpty()) return
+        if (bytes.size > MAX_SOCIAL_UPLOAD_BYTES) {
+            _uiState.update {
+                it.copy(
+                    social = it.social.copy(
+                        actionMessage = appContext.getString(
+                            R.string.social_media_too_large,
+                            bytes.size / (1024 * 1024),
+                        ),
+                    ),
+                )
+            }
+            return
+        }
         val token = authRepository.cachedToken() ?: return
         _uiState.update {
             it.copy(social = it.social.copy(sending = true, messagesError = null, actionMessage = null))
         }
         viewModelScope.launch {
             try {
-                val url = socialApi.uploadImage(token, imageBytes)
-                val id = socialApi.sendMessage(token, conversationId, url, kind = "image")
+                val url = socialApi.uploadMedia(token, bytes, kind)
+                val id = socialApi.sendMessage(token, conversationId, url, kind = kind)
                 val user = _uiState.value.account.user
                 val message = com.snake.mobilespoofing.social.MessageDto(
                     id = id,
                     senderId = user?.id ?: 0L,
                     senderNickname = user?.nickname.orEmpty(),
-                    kind = "image",
+                    kind = kind,
                     content = url,
                     createdAt = System.currentTimeMillis(),
                     senderAvatarUrl = user?.avatarUrl.orEmpty(),
@@ -2197,6 +2246,94 @@ class MainViewModel @Inject constructor(
                     it.copy(
                         social = it.social.copy(
                             sending = false,
+                            actionMessage = socialErrorText(e),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Opens / closes the 设置备注 editor for one contact. */
+    fun openSocialRemark(friend: com.snake.mobilespoofing.social.FriendDto) {
+        _uiState.update { it.copy(social = it.social.copy(remarkTarget = friend)) }
+    }
+
+    fun closeSocialRemark() {
+        if (_uiState.value.social.remarkTarget != null) {
+            _uiState.update { it.copy(social = it.social.copy(remarkTarget = null, remarkSaving = false)) }
+        }
+    }
+
+    /**
+     * POST /api/friends/remark then refresh every place a name is displayed: the contact list, the
+     * conversation list, the open room's members and its messages. A blank remark clears it.
+     */
+    fun saveSocialRemark(remark: String) {
+        val target = _uiState.value.social.remarkTarget ?: return
+        if (_uiState.value.social.remarkSaving) return
+        val token = authRepository.cachedToken() ?: return
+        val trimmed = remark.trim().take(SOCIAL_MAX_REMARK_LENGTH)
+        _uiState.update { it.copy(social = it.social.copy(remarkSaving = true)) }
+        viewModelScope.launch {
+            try {
+                socialApi.setRemark(token, target.id, trimmed)
+                val conversations = runCatching { socialApi.listConversations(token) }.getOrNull()
+                val friends = runCatching { socialApi.listFriends(token) }.getOrNull()
+                val conversationId = _uiState.value.social.activeConversationId
+                val members = conversationId?.let {
+                    runCatching { socialApi.listMembers(token, it) }.getOrNull()
+                }
+                val messages = conversationId?.let {
+                    runCatching { socialApi.listMessages(token, it, after = 0, limit = 200) }.getOrNull()
+                }
+                val refreshedFriend = friends?.firstOrNull { it.id == target.id }
+                _uiState.update { state ->
+                    state.copy(
+                        social = state.social.copy(
+                            remarkTarget = null,
+                            remarkSaving = false,
+                            friends = friends ?: state.social.friends,
+                            conversations = conversations ?: state.social.conversations,
+                            members = if (members != null && state.social.activeConversationId == conversationId) {
+                                members
+                            } else {
+                                state.social.members
+                            },
+                            messages = if (messages != null && state.social.activeConversationId == conversationId) {
+                                messages
+                            } else {
+                                state.social.messages
+                            },
+                            friendsLoading = false,
+                            friendsError = null,
+                            actionMessage = appContext.getString(
+                                R.string.social_remark_saved,
+                                refreshedFriend?.let { displayNameOf(trimmed, it.nickname) } ?: target.nickname,
+                            ),
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            remarkSaving = false,
+                            actionMessage = socialErrorText(e),
+                        ),
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        social = it.social.copy(
+                            remarkSaving = false,
                             actionMessage = socialErrorText(e),
                         ),
                     )
@@ -2253,20 +2390,59 @@ class MainViewModel @Inject constructor(
     }
 
     fun onSocialUserQueryChange(text: String) {
-        _uiState.update { it.copy(social = it.social.copy(userQuery = text.take(50))) }
+        val query = text.take(50)
+        // Whatever is in flight belongs to the previous text: cancel it and drop its results
+        // immediately, so the new query can never be answered with (or tap through to) old users.
+        userSearchJob?.cancel()
+        userSearchJob = null
+        _uiState.update {
+            it.copy(
+                social = it.social.copy(
+                    userQuery = query,
+                    userResults = emptyList(),
+                    userResultsQuery = "",
+                    searching = false,
+                    searchError = null,
+                ),
+            )
+        }
     }
 
     fun searchSocialUsers() {
         val query = _uiState.value.social.userQuery.trim()
         if (query.isEmpty()) return
         val token = authRepository.cachedToken() ?: return
-        if (_uiState.value.social.searching) return
-        _uiState.update { it.copy(social = it.social.copy(searching = true, searchError = null)) }
-        viewModelScope.launch {
+        // Do not drop a newer query just because an older request is still running: cancel that
+        // request and let this one take over `searching` / `userResults`.
+        userSearchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                social = it.social.copy(
+                    searching = true,
+                    searchError = null,
+                    userResults = emptyList(),
+                    userResultsQuery = query,
+                ),
+            )
+        }
+        userSearchJob = viewModelScope.launch {
             try {
                 val users = socialApi.searchUsers(token, query)
-                _uiState.update {
-                    it.copy(social = it.social.copy(userResults = users, searching = false, searchError = null))
+                _uiState.update { state ->
+                    // The input may have changed while the request was on the wire: a result that
+                    // does not belong to the query in the box is discarded, not rendered.
+                    if (state.social.userQuery.trim() != query) {
+                        state
+                    } else {
+                        state.copy(
+                            social = state.social.copy(
+                                userResults = users,
+                                userResultsQuery = query,
+                                searching = false,
+                                searchError = null,
+                            ),
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -2275,13 +2451,27 @@ class MainViewModel @Inject constructor(
                     onSocialUnauthorized()
                     return@launch
                 }
-                _uiState.update {
-                    it.copy(social = it.social.copy(searching = false, searchError = socialErrorText(e)))
-                }
+                publishUserSearchError(query, socialErrorText(e))
             } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(social = it.social.copy(searching = false, searchError = socialErrorText(e)))
-                }
+                publishUserSearchError(query, socialErrorText(e))
+            }
+        }
+    }
+
+    /** Only the search that still matches the current input may publish its error. */
+    private fun publishUserSearchError(query: String, message: String) {
+        _uiState.update { state ->
+            if (state.social.userQuery.trim() != query) {
+                state
+            } else {
+                state.copy(
+                    social = state.social.copy(
+                        searching = false,
+                        searchError = message,
+                        userResults = emptyList(),
+                        userResultsQuery = "",
+                    ),
+                )
             }
         }
     }
@@ -2349,9 +2539,10 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val id = socialApi.createDm(token, nickname)
-                openSocialConversation(
-                    com.snake.mobilespoofing.social.ConversationDto(id = id, type = "dm", name = nickname),
-                )
+                openSocialConversation(localDmConversation(id, nickname))
+                // Pull the authoritative conversation row (it carries the server-side remark) so
+                // the room title and the chat list show the remark instead of the bare nickname.
+                refreshSocialConversations()
                 navigateTo(AppScreen.CHAT_ROOM)
             } catch (e: CancellationException) {
                 throw e
@@ -2365,6 +2556,20 @@ class MainViewModel @Inject constructor(
                 _uiState.update { it.copy(social = it.social.copy(actionMessage = socialErrorText(e))) }
             }
         }
+    }
+
+    /**
+     * The dm row we open right after `POST /api/conversations`, before the refreshed list arrives.
+     * [nickname] stays the API identifier; the remark from contacts / search only drives display.
+     */
+    private fun localDmConversation(id: Long, nickname: String): com.snake.mobilespoofing.social.ConversationDto {
+        val social = _uiState.value.social
+        return com.snake.mobilespoofing.social.ConversationDto(
+            id = id,
+            type = "dm",
+            name = nickname,
+            remark = remarkForNickname(nickname, social.friends, social.userResults),
+        )
     }
 
     fun createSocialGroup(name: String, members: List<String>) {
@@ -2397,10 +2602,18 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 socialApi.addMember(token, conversationId, nickname)
-                _uiState.update {
-                    it.copy(
-                        social = it.social.copy(
+                // Refresh members so the add-member picker filters the new member out and 群信息
+                // reflects the change immediately.
+                val members = runCatching { socialApi.listMembers(token, conversationId) }.getOrNull()
+                _uiState.update { state ->
+                    state.copy(
+                        social = state.social.copy(
                             actionMessage = appContext.getString(R.string.social_member_added, nickname),
+                            members = if (members != null && state.social.activeConversationId == conversationId) {
+                                members
+                            } else {
+                                state.social.members
+                            },
                         ),
                     )
                 }
@@ -2649,9 +2862,8 @@ class MainViewModel @Inject constructor(
         return try {
             val id = socialApi.createDm(token, nickname)
             _uiState.update { it.copy(currentTab = AppTab.CHAT, currentScreen = AppScreen.HOME) }
-            openSocialConversation(
-                com.snake.mobilespoofing.social.ConversationDto(id = id, type = "dm", name = nickname),
-            )
+            openSocialConversation(localDmConversation(id, nickname))
+            refreshSocialConversations()
             navigateTo(AppScreen.CHAT_ROOM)
             true
         } catch (e: CancellationException) {
@@ -3171,6 +3383,12 @@ class MainViewModel @Inject constructor(
 
     companion object {
         const val SOCIAL_MAX_INPUT = 5000
+
+        /** A remark is a short alias; the server truncates longer values anyway. */
+        const val SOCIAL_MAX_REMARK_LENGTH = 30
+
+        /** The server's /api/media ceiling; nothing larger may be uploaded. */
+        const val MAX_SOCIAL_UPLOAD_BYTES = 5 * 1024 * 1024
 
         /** A 4-point demo route around Taizhou (WGS84), for trying the route UI without a map. */
         val SAMPLE_ROUTE_POINTS: List<GeoPoint> = listOf(

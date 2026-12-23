@@ -17,9 +17,16 @@ data class ConversationDto(
     val lastReadId: Long = 0,
     val avatarUrl: String = "",
     val lastKind: String? = null,
+    /** The caller's remark for the peer (dm only; "" means none — the UI falls back to [name]). */
+    val remark: String = "",
 )
 
-/** One row of `GET /api/conversations/{id}/messages`. [kind] is text / image / system. */
+/**
+ * One row of `GET /api/conversations/{id}/messages`. [kind] is text / image / voice / video / system.
+ *
+ * [senderRemark] is the caller's remark for the sender ("" when unset or for one's own messages);
+ * the UI shows `senderRemark.ifBlank { senderNickname }`.
+ */
 data class MessageDto(
     val id: Long,
     val senderId: Long,
@@ -28,6 +35,7 @@ data class MessageDto(
     val content: String,
     val createdAt: Long,
     val senderAvatarUrl: String = "",
+    val senderRemark: String = "",
 )
 
 /** One row of `GET /api/friends`. */
@@ -36,6 +44,8 @@ data class FriendDto(
     val nickname: String,
     val userCode: String = "",
     val avatarUrl: String = "",
+    /** The caller's remark for this friend ("" = none; display falls back to [nickname]). */
+    val remark: String = "",
 )
 
 /**
@@ -48,6 +58,8 @@ data class MemberDto(
     val nickname: String,
     val role: String = "member",
     val avatarUrl: String = "",
+    /** The caller's remark for this member (group members may carry one for friends). */
+    val remark: String = "",
 )
 
 /** One row of `GET /api/friends/requests` (pending requests addressed to me). */
@@ -58,6 +70,8 @@ data class FriendRequestDto(
     val createdAt: Long,
     val fromUserCode: String = "",
     val avatarUrl: String = "",
+    /** The caller's remark for the requester, when they are already a contact. */
+    val remark: String = "",
 )
 
 /**
@@ -71,6 +85,8 @@ data class UserDto(
     val nickname: String,
     val userCode: String = "",
     val avatarUrl: String = "",
+    /** The caller's remark for this user (set on online search results / existing friends). */
+    val remark: String = "",
 )
 
 /**

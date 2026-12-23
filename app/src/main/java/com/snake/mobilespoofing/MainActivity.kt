@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -25,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.snake.mobilespoofing.ui.AppScreen
 import com.snake.mobilespoofing.ui.AppTab
@@ -49,6 +51,7 @@ import com.snake.mobilespoofing.ui.social.NewChatScreen
 import com.snake.mobilespoofing.ui.social.NewGroupScreen
 import com.snake.mobilespoofing.ui.theme.MockLocationTheme
 import com.snake.mobilespoofing.ui.update.UpdateDialog
+import com.snake.mobilespoofing.service.MessageNotificationService
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -96,6 +99,18 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshCapabilities()
     }
 
+    override fun onStart() {
+        super.onStart()
+        // While an activity is visible the in-app chat badge is on screen: the message poller
+        // advances its baseline without posting a duplicate system notification.
+        MessageNotificationService.appInForeground = true
+    }
+
+    override fun onStop() {
+        MessageNotificationService.appInForeground = false
+        super.onStop()
+    }
+
     private fun parseIntentAction(intent: Intent?): PendingLocationAction? {
         if (intent == null) return null
         return DeepLinkParser.parseIntent(
@@ -139,6 +154,26 @@ private fun AppRoot(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val screen = uiState.currentScreen
     val context = LocalContext.current
+
+    // Ask for notification permission once the user is signed in, and start the inbox poller.
+    // Signing out stops it. Both are keyed on the account id so they run on a real change only.
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* The system notification is simply skipped when denied. */ }
+    val accountId = uiState.account.user?.id
+    LaunchedEffect(accountId) {
+        if (accountId != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            MessageNotificationService.start(context)
+        } else {
+            MessageNotificationService.stop(context)
+        }
+    }
 
     // Applied once the tree exists. The action is a closed set (set point / set route / share), so
     // nothing beyond these three editor operations can be driven from a link.
@@ -261,6 +296,8 @@ private fun AppRoot(
             onInputChange = viewModel::onSocialInputChange,
             onSend = viewModel::sendSocialMessage,
             onSendImage = viewModel::sendSocialImage,
+            onSendVoice = viewModel::sendSocialVoice,
+            onSendVideo = viewModel::sendSocialVideo,
             onPoll = viewModel::pollSocialMessages,
             onRetry = viewModel::retrySocialMessages,
             onBack = {
@@ -268,6 +305,8 @@ private fun AppRoot(
                 viewModel.navigateTo(AppScreen.HOME)
             },
             onAddMember = viewModel::addSocialMember,
+            onMemberQueryChange = viewModel::onSocialUserQueryChange,
+            onSearchMembers = viewModel::searchSocialUsers,
             onClearActionMessage = viewModel::clearSocialActionMessage,
             onReplyTo = viewModel::setSocialReplyTo,
             onTranslate = viewModel::translateSocialMessage,
@@ -285,6 +324,9 @@ private fun AppRoot(
             onAcceptRequest = viewModel::acceptSocialFriendRequest,
             onOpenFriend = viewModel::createSocialDm,
             onOpenAddFriend = { viewModel.navigateTo(AppScreen.ADD_FRIEND) },
+            onOpenRemark = viewModel::openSocialRemark,
+            onCloseRemark = viewModel::closeSocialRemark,
+            onSaveRemark = viewModel::saveSocialRemark,
             onClearActionMessage = viewModel::clearSocialActionMessage,
         )
 

@@ -180,4 +180,41 @@ class HttpSocialApiTest {
         assertEquals("POST", method)
         assertEquals("/api/conversations/9/leave", path)
     }
+
+    @Test
+    fun `uploadMedia posts base64 data and the request kind`() = runBlocking {
+        var body = ""
+        server.createContext("/api/media") { ex ->
+            body = ex.requestBody.readBytes().toString(Charsets.UTF_8)
+            respond(ex, 200, """{"ok":true,"url":"/media/abc.m4a"}""")
+        }
+
+        val url = api.uploadMedia("tok", byteArrayOf(1, 2, 3), "voice")
+
+        assertEquals("/media/abc.m4a", url)
+        val json = JSONObject(body)
+        assertEquals("voice", json.getString("kind"))
+        assertEquals("AQID", json.getString("data"))
+    }
+
+    @Test
+    fun `setRemark posts user_id and remark to the friends remark path`() = runBlocking {
+        var path = ""
+        var method = ""
+        var body = ""
+        server.createContext("/api/friends/remark") { ex ->
+            path = ex.requestURI.path
+            method = ex.requestMethod
+            body = ex.requestBody.readBytes().toString(Charsets.UTF_8)
+            respond(ex, 200, """{"ok":true}""")
+        }
+
+        api.setRemark("tok", 12L, "老板")
+
+        assertEquals("/api/friends/remark", path)
+        assertEquals("POST", method)
+        val json = JSONObject(body)
+        assertEquals(12L, json.getLong("user_id"))
+        assertEquals("老板", json.getString("remark"))
+    }
 }
