@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -79,6 +80,7 @@ fun MeScreen(
     onRegister: () -> Unit,
     onOpenAdmin: () -> Unit,
     onOpenEditProfile: () -> Unit = {},
+    onOpenFeedback: () -> Unit = {},
     onLogout: () -> Unit,
     onRefreshHealth: () -> Unit,
     modifier: Modifier = Modifier,
@@ -129,6 +131,7 @@ fun MeScreen(
                     onOpenEditProfile = onOpenEditProfile,
                     onOpenSettings = { showSettings = true },
                     onOpenAbout = { showAbout = true },
+                    onOpenFeedback = onOpenFeedback,
                     update = update,
                     onCheckUpdate = onCheckUpdate,
                 )
@@ -435,6 +438,7 @@ private fun AccountMenuCard(
     onOpenEditProfile: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenFeedback: () -> Unit,
     update: UpdateUiState,
     onCheckUpdate: () -> Unit,
 ) {
@@ -488,6 +492,14 @@ private fun AccountMenuCard(
                 },
                 enabled = !update.checking,
                 onClick = onCheckUpdate,
+            )
+            HorizontalDivider(color = colors.hairline)
+            AccountMenuRow(
+                icon = Icons.Default.Email,
+                title = stringResource(R.string.account_row_feedback),
+                subtitle = stringResource(R.string.account_row_feedback_sub),
+                enabled = true,
+                onClick = onOpenFeedback,
             )
         }
     }

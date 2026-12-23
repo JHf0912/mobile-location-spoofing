@@ -42,6 +42,7 @@ import com.snake.mobilespoofing.ui.ai.AiAssistantScreen
 import com.snake.mobilespoofing.ui.account.LoginScreen
 import com.snake.mobilespoofing.ui.account.RegisterScreen
 import com.snake.mobilespoofing.ui.account.EditProfileScreen
+import com.snake.mobilespoofing.ui.feedback.FeedbackScreen
 import com.snake.mobilespoofing.ui.history.HistoryScreen
 import com.snake.mobilespoofing.ui.scenario.ScenarioFlow
 import com.snake.mobilespoofing.ui.social.ChatRoomScreen
@@ -51,7 +52,8 @@ import com.snake.mobilespoofing.ui.social.NewChatScreen
 import com.snake.mobilespoofing.ui.social.NewGroupScreen
 import com.snake.mobilespoofing.ui.theme.MockLocationTheme
 import com.snake.mobilespoofing.ui.update.UpdateDialog
-import com.snake.mobilespoofing.service.MessageNotificationService
+import com.snake.mobilespoofing.service.MessageNotificationRuntime
+import com.snake.mobilespoofing.service.MessageNotificationScheduler
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -103,11 +105,11 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // While an activity is visible the in-app chat badge is on screen: the message poller
         // advances its baseline without posting a duplicate system notification.
-        MessageNotificationService.appInForeground = true
+        MessageNotificationRuntime.appInForeground = true
     }
 
     override fun onStop() {
-        MessageNotificationService.appInForeground = false
+        MessageNotificationRuntime.appInForeground = false
         super.onStop()
     }
 
@@ -169,9 +171,9 @@ private fun AppRoot(
             ) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            MessageNotificationService.start(context)
+            MessageNotificationScheduler.start(context)
         } else {
-            MessageNotificationService.stop(context)
+            MessageNotificationScheduler.stop(context)
         }
     }
 
@@ -299,6 +301,7 @@ private fun AppRoot(
             onSendVoice = viewModel::sendSocialVoice,
             onSendVideo = viewModel::sendSocialVideo,
             onPoll = viewModel::pollSocialMessages,
+            onLoadOlder = viewModel::loadOlderSocialMessages,
             onRetry = viewModel::retrySocialMessages,
             onBack = {
                 viewModel.closeSocialConversation()
@@ -362,6 +365,14 @@ private fun AppRoot(
             onUploadAvatar = viewModel::uploadAvatar,
             onRemoveAvatar = viewModel::removeAvatar,
             onClearMessage = viewModel::clearSocialActionMessage,
+        )
+
+        AppScreen.FEEDBACK -> FeedbackScreen(
+            state = uiState.feedback,
+            onTextChange = viewModel::onFeedbackTextChange,
+            onSubmit = viewModel::submitFeedback,
+            onClearMessage = viewModel::clearFeedbackMessage,
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
         )
 
         AppScreen.ADMIN -> AdminScreen(

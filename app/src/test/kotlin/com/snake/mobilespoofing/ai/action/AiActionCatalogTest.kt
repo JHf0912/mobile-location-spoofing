@@ -70,10 +70,11 @@ class AiActionCatalogTest {
     }
 
     @Test
-    fun `promptCatalog carries the out of scope boundary sentence`() {
+    fun `promptCatalog carries the general Q&A plus app action boundary`() {
         val catalog = AiActionCatalog.promptCatalog()
 
-        assertTrue(catalog.contains("你只能控制本 App 内这些功能，超出范围一律拒绝，不回答外部操作"))
+        assertTrue(catalog.contains("你可以回答任何正常问题"))
+        assertTrue(catalog.contains("不得执行本 App 之外的任何动作"))
         assertTrue(catalog.contains("只输出一个 JSON 对象"))
         assertTrue(catalog.contains("set_route"))
         assertTrue(catalog.contains("WGS84"))

@@ -20,5 +20,6 @@ enum class AppScreen {
     NEW_CHAT,
     NEW_GROUP,
     EDIT_PROFILE,
+    FEEDBACK,
     ADMIN,
 }

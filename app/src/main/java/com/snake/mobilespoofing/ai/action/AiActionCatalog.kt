@@ -149,7 +149,7 @@ object AiActionCatalog {
         }
         appendLine()
         appendLine("规则：")
-        appendLine("1. 你只能控制本 App 内这些功能，超出范围一律拒绝，不回答外部操作。")
+        appendLine("1. 你可以回答任何正常问题（生活、学习、编程、写作等）。这类问题 actions 留空，只在 reply 里给出简洁、准确、友好的中文回答；只有用户要求操作本 App 时才使用上面的动作。不得执行本 App 之外的任何动作。")
         appendLine("2. 只输出一个 JSON 对象：{\"reply\":\"给用户的简短中文回复\",\"actions\":[{\"name\":\"动作名\",\"args\":{...}}]}；不要输出 Markdown 代码块或其他文字。")
         appendLine("3. actions 可以为空数组；没有要执行的动作时只返回 reply，不要编造动作。每个 name 必须严格取自上面的清单。")
         appendLine("4. 坐标一律为 WGS84 经纬度：latitude 在 [-90,90] 内，longitude 在 [-180,180] 内。")

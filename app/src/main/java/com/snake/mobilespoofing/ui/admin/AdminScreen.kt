@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.admin.AdminLoginLogDto
+import com.snake.mobilespoofing.admin.AdminFeedbackDto
 import com.snake.mobilespoofing.admin.AdminStatsDto
 import com.snake.mobilespoofing.admin.AdminUserDto
 import com.snake.mobilespoofing.ui.MainUiState
@@ -199,6 +200,18 @@ private fun AdminDashboardScreen(
             }
             item(key = "version-management") {
                 AdminVersionSection(state = state, onPublish = onPublishVersion)
+            }
+            item(key = "feedback-title") {
+                Text(stringResource(R.string.admin_feedback_title), style = MaterialTheme.typography.titleSmall, color = colors.ink)
+            }
+            if (stats?.feedback.isNullOrEmpty()) {
+                item(key = "feedback-empty") {
+                    Text(stringResource(R.string.admin_feedback_empty), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                }
+            } else {
+                items(stats?.feedback.orEmpty(), key = { "admin-feedback-${it.id}" }) { item ->
+                    AdminFeedbackRow(item)
+                }
             }
             if (state.error != null) {
                 item(key = "refresh-error") {
@@ -363,6 +376,46 @@ private fun AdminLoginRow(log: AdminLoginLogDto) {
             style = MaterialTheme.typography.labelSmall,
             color = colors.muted,
         )
+    }
+}
+
+@Composable
+private fun AdminFeedbackRow(feedback: AdminFeedbackDto) {
+    val colors = MaterialTheme.appColors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(AppRadius.card),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.hairline),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(AppSpacing.md)) {
+            Text(
+                text = listOf(
+                    feedback.nickname.ifBlank { "用户${feedback.userId}" },
+                    feedback.userCode,
+                    formatSocialTime(feedback.createdAt).ifBlank { "—" },
+                ).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+            )
+            Text(
+                text = feedback.content,
+                modifier = Modifier.padding(top = AppSpacing.xs),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink,
+            )
+            Text(
+                text = stringResource(
+                    R.string.admin_feedback_meta,
+                    feedback.appVersion.ifBlank { "—" },
+                    feedback.device.ifBlank { "—" },
+                    if (feedback.status == "open") "待处理" else "已处理",
+                ),
+                modifier = Modifier.padding(top = AppSpacing.xs),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.muted,
+            )
+        }
     }
 }
 

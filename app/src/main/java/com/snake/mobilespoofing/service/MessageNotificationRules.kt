@@ -3,7 +3,7 @@ package com.snake.mobilespoofing.service
 import java.security.MessageDigest
 
 /**
- * Pure, JVM-testable rules behind [MessageNotificationService].
+ * Pure, JVM-testable rules behind [MessageNotificationReceiver].
  *
  * The service keeps one "last seen unread total" per signed-in account (identified by a short hash
  * of the bearer token, never the token itself), so switching accounts or a re-issued token never

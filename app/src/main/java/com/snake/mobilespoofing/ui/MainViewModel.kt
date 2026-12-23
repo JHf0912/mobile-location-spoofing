@@ -3,6 +3,7 @@ package com.snake.mobilespoofing.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
@@ -18,6 +19,7 @@ import com.snake.mobilespoofing.account.isUnauthorized
 import com.snake.mobilespoofing.admin.AdminApi
 import com.snake.mobilespoofing.admin.AdminApiException
 import com.snake.mobilespoofing.admin.isBadKey
+import com.snake.mobilespoofing.feedback.FeedbackApi
 import com.snake.mobilespoofing.ai.AiAssistantController
 import com.snake.mobilespoofing.ai.LlmConfig
 import com.snake.mobilespoofing.ai.ScenarioDraft
@@ -135,6 +137,7 @@ class MainViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val socialApi: SocialApi,
     private val adminApi: AdminApi,
+    private val feedbackApi: FeedbackApi,
     private val appVersionApi: AppVersionApi,
     private val appUpdateStore: AppUpdateStore,
     private val savedStateHandle: SavedStateHandle,
@@ -1446,7 +1449,7 @@ class MainViewModel @Inject constructor(
         userSearchJob = null
         // The next account must not be compared with this one's unread baseline (also drops any
         // pending "new messages" notification).
-        com.snake.mobilespoofing.service.MessageNotificationService.clearState(appContext)
+        com.snake.mobilespoofing.service.MessageNotificationScheduler.clearState(appContext)
         _uiState.update {
             it.copy(
                 account = it.account.copy(user = null, error = null, checking = false),
@@ -1949,6 +1952,8 @@ class MainViewModel @Inject constructor(
                     activeConversationType = conversation.type,
                     messages = emptyList(),
                     messagesLoading = true,
+                    messagesLoadingOlder = false,
+                    messagesHasMore = true,
                     messagesError = null,
                     input = "",
                     sending = false,
@@ -1970,13 +1975,15 @@ class MainViewModel @Inject constructor(
     private suspend fun loadInitialSocialMessages(conversationId: Long) {
         val token = authRepository.cachedToken() ?: return
         try {
-            val messages = socialApi.listMessages(token, conversationId, after = 0, limit = 200)
+            val messages = socialApi.listMessages(token, conversationId, after = 0, limit = SOCIAL_MESSAGE_PAGE_SIZE)
             _uiState.update { state ->
                 if (state.social.activeConversationId != conversationId) state
                 else state.copy(
                     social = state.social.copy(
                         messages = messages,
                         messagesLoading = false,
+                        messagesLoadingOlder = false,
+                        messagesHasMore = messages.size >= SOCIAL_MESSAGE_PAGE_SIZE,
                         messagesError = null,
                     ),
                 )
@@ -2019,6 +2026,8 @@ class MainViewModel @Inject constructor(
                     activeConversationType = "",
                     messages = emptyList(),
                     messagesLoading = false,
+                    messagesLoadingOlder = false,
+                    messagesHasMore = true,
                     messagesError = null,
                     input = "",
                     sending = false,
@@ -2080,6 +2089,51 @@ class MainViewModel @Inject constructor(
                     sendFailedText = null,
                 ),
             )
+        }
+    }
+
+    /** Loads the previous page on demand when the user scrolls to the top of a long chat. */
+    fun loadOlderSocialMessages() {
+        val social = _uiState.value.social
+        val conversationId = social.activeConversationId ?: return
+        if (social.messagesLoading || social.messagesLoadingOlder || !social.messagesHasMore) return
+        val oldestId = social.messages.minOfOrNull { it.id } ?: return
+        val token = authRepository.cachedToken() ?: return
+        _uiState.update { it.copy(social = it.social.copy(messagesLoadingOlder = true, messagesError = null)) }
+        viewModelScope.launch {
+            try {
+                val older = socialApi.listMessages(
+                    token = token,
+                    conversationId = conversationId,
+                    after = 0,
+                    limit = SOCIAL_MESSAGE_PAGE_SIZE,
+                    before = oldestId,
+                )
+                _uiState.update { state ->
+                    if (state.social.activeConversationId != conversationId) state
+                    else state.copy(
+                        social = state.social.copy(
+                            messages = (older + state.social.messages).distinctBy { it.id }.sortedBy { it.id },
+                            messagesLoadingOlder = false,
+                            messagesHasMore = older.size >= SOCIAL_MESSAGE_PAGE_SIZE,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocialApiException) {
+                if (e.isUnauthorized) {
+                    onSocialUnauthorized()
+                    return@launch
+                }
+                _uiState.update {
+                    it.copy(social = it.social.copy(messagesLoadingOlder = false, messagesError = socialErrorText(e)))
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(social = it.social.copy(messagesLoadingOlder = false, messagesError = socialErrorText(e)))
+                }
+            }
         }
     }
 
@@ -2929,6 +2983,59 @@ class MainViewModel @Inject constructor(
         else -> error.message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.admin_error_generic)
     }
 
+    fun onFeedbackTextChange(text: String) {
+        _uiState.update {
+            it.copy(feedback = it.feedback.copy(text = text.take(2000), error = null))
+        }
+    }
+
+    fun submitFeedback() {
+        val state = _uiState.value.feedback
+        if (state.submitting) return
+        val content = state.text.trim()
+        if (content.isEmpty()) {
+            _uiState.update { it.copy(feedback = it.feedback.copy(error = appContext.getString(R.string.feedback_content_required))) }
+            return
+        }
+        val token = authRepository.cachedToken()
+        if (token == null) {
+            _uiState.update { it.copy(feedback = it.feedback.copy(error = appContext.getString(R.string.feedback_login_required))) }
+            return
+        }
+        val device = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
+        _uiState.update { it.copy(feedback = it.feedback.copy(submitting = true, message = null, error = null)) }
+        viewModelScope.launch {
+            try {
+                feedbackApi.submit(token, content, BuildConfig.VERSION_NAME, device)
+                _uiState.update {
+                    it.copy(
+                        feedback = it.feedback.copy(
+                            text = "",
+                            submitting = false,
+                            message = appContext.getString(R.string.feedback_success),
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        feedback = it.feedback.copy(
+                            submitting = false,
+                            error = e.message?.takeIf { it.isNotBlank() }
+                                ?: appContext.getString(R.string.feedback_error_generic),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearFeedbackMessage() {
+        _uiState.update { it.copy(feedback = it.feedback.copy(message = null, error = null)) }
+    }
+
     fun adminKeyChange(text: String) {
         _uiState.update { it.copy(admin = it.admin.copy(key = text.take(200), authError = null)) }
     }
@@ -3402,6 +3509,7 @@ class MainViewModel @Inject constructor(
 
     companion object {
         const val SOCIAL_MAX_INPUT = 5000
+        const val SOCIAL_MESSAGE_PAGE_SIZE = 30
 
         /** A remark is a short alias; the server truncates longer values anyway. */
         const val SOCIAL_MAX_REMARK_LENGTH = 30

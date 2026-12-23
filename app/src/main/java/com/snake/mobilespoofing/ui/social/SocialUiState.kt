@@ -33,6 +33,8 @@ data class SocialUiState(
     val activeConversationType: String = "",
     val messages: List<MessageDto> = emptyList(),
     val messagesLoading: Boolean = false,
+    val messagesLoadingOlder: Boolean = false,
+    val messagesHasMore: Boolean = true,
     val messagesError: String? = null,
     val input: String = "",
     val sending: Boolean = false,

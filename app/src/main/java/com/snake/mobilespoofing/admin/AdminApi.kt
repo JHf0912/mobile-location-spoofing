@@ -29,6 +29,19 @@ data class AdminLoginLogDto(
     val createdAt: Long = 0,
 )
 
+/** One row of `feedback` in `GET /api/admin/stats`. */
+data class AdminFeedbackDto(
+    val id: Long = 0,
+    val userId: Long = 0,
+    val nickname: String = "",
+    val userCode: String = "",
+    val content: String = "",
+    val appVersion: String = "",
+    val device: String = "",
+    val status: String = "open",
+    val createdAt: Long = 0,
+)
+
 /** The whole `GET /admin/api/stats` body. */
 data class AdminStatsDto(
     val serverTime: Long = 0,
@@ -37,6 +50,7 @@ data class AdminStatsDto(
     val loginsToday: Int = 0,
     val users: List<AdminUserDto> = emptyList(),
     val logins: List<AdminLoginLogDto> = emptyList(),
+    val feedback: List<AdminFeedbackDto> = emptyList(),
 )
 
 /**
@@ -89,6 +103,7 @@ object AdminJson {
         loginsToday = json.intFlexible("logins_today"),
         users = json.optJSONArray("users").mapObjects(::parseUser),
         logins = json.optJSONArray("logins").mapObjects(::parseLogin),
+        feedback = json.optJSONArray("feedback").mapObjects(::parseFeedback),
     )
 
     fun parseUser(json: JSONObject): AdminUserDto = AdminUserDto(
@@ -108,6 +123,18 @@ object AdminJson {
         ua = json.optString("ua"),
         ok = json.boolFlexible("ok"),
         reason = json.optString("reason"),
+        createdAt = json.longFlexible("created_at"),
+    )
+
+    fun parseFeedback(json: JSONObject): AdminFeedbackDto = AdminFeedbackDto(
+        id = json.longFlexible("id"),
+        userId = json.longFlexible("user_id"),
+        nickname = json.optString("nickname"),
+        userCode = json.optString("user_code"),
+        content = json.optString("content"),
+        appVersion = json.optString("app_version"),
+        device = json.optString("device"),
+        status = json.optString("status", "open"),
         createdAt = json.longFlexible("created_at"),
     )
 

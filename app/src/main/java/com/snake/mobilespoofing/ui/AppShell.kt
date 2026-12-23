@@ -110,6 +110,7 @@ internal fun AppTabShell(
                         onRegister = { viewModel.navigateTo(AppScreen.REGISTER) },
                         onOpenAdmin = { viewModel.navigateTo(AppScreen.ADMIN) },
                         onOpenEditProfile = { viewModel.navigateTo(AppScreen.EDIT_PROFILE) },
+                        onOpenFeedback = { viewModel.navigateTo(AppScreen.FEEDBACK) },
                         onLogout = viewModel::logout,
                         onRefreshHealth = viewModel::refreshServerHealth,
                         update = uiState.update,

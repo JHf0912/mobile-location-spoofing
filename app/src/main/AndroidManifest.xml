@@ -16,9 +16,9 @@
         tools:ignore="MockLocation,ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
-    <!-- The message-notification service polls /api/conversations as a remoteMessaging FGS. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Alarm-driven inbox polling: no foreground service, so no permanent notification. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Hold-to-talk voice input in the AI chat composer uses the system SpeechRecognizer. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -119,16 +119,11 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <!--
-          Polls GET /api/conversations every 30 s while the user is logged in and raises a system
-          notification when the total unread count grows. remoteMessaging is the type Android 14+
-          requires for a service whose job is delivering another person's messages.
-        -->
-        <service
-            android:name=".service.MessageNotificationService"
+        <!-- Alarm-driven inbox poll: no foreground service and no permanent notification. -->
+        <receiver
+            android:name=".service.MessageNotificationReceiver"
             android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="remoteMessaging" />
+            android:exported="false" />
 
         <!--
           Quick Settings tile. exported=true and the BIND_QUICK_SETTINGS_TILE permission are both

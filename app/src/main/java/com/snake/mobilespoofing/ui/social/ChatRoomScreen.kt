@@ -114,6 +114,7 @@ fun ChatRoomScreen(
     onSendVoice: (ByteArray) -> Unit,
     onSendVideo: (ByteArray) -> Unit,
     onPoll: () -> Unit,
+    onLoadOlder: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
     onAddMember: (String) -> Unit,
@@ -346,6 +347,9 @@ fun ChatRoomScreen(
                     messages = social.messages,
                     currentUserId = currentUserId,
                     unreadAtOpen = social.unreadAtOpen,
+                    loadingOlder = social.messagesLoadingOlder,
+                    hasMore = social.messagesHasMore,
+                    onLoadOlder = onLoadOlder,
                     translations = social.translations,
                     translatingId = social.translatingId,
                     onCopy = onCopy,
@@ -536,6 +540,9 @@ private fun MessageList(
     messages: List<MessageDto>,
     currentUserId: Long?,
     unreadAtOpen: Int,
+    loadingOlder: Boolean,
+    hasMore: Boolean,
+    onLoadOlder: () -> Unit,
     translations: Map<Long, String>,
     translatingId: Long?,
     onCopy: (MessageDto) -> Unit,
@@ -543,9 +550,12 @@ private fun MessageList(
     onTranslate: (MessageDto) -> Unit,
 ) {
     val colors = MaterialTheme.appColors
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val rows = remember(messages, unreadAtOpen) { buildChatRows(messages, unreadAtOpen) }
+    // Start at the newest row on the very first composition: the old default index 0 followed by
+    // an effect-driven scrollToItem painted one frame at the top and read as a flash when entering
+    // a room. MessageList is only composed after the initial page is loaded, so rows is non-empty.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = rows.lastIndex.coerceAtLeast(0))
     // When the IME opens the viewport shrinks; keep the newest row pinned to the bottom instead of
     // letting it slide under the composer (that slide-back reads as the "jump" users reported).
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -575,6 +585,20 @@ private fun MessageList(
             contentPadding = PaddingValues(horizontal = AppSpacing.xl, vertical = AppSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
         ) {
+            if (hasMore) {
+                item(key = "load-older") {
+                    LaunchedEffect(messages.firstOrNull()?.id) { onLoadOlder() }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        if (loadingOlder) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            TextButton(onClick = onLoadOlder) {
+                                Text(stringResource(R.string.social_load_older), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
             itemsIndexed(
                 rows,
                 key = { index, row ->

@@ -12,6 +12,7 @@ import com.snake.mobilespoofing.core.model.isSessionActive
 import com.snake.mobilespoofing.ui.account.AccountUiState
 import com.snake.mobilespoofing.ui.admin.AdminUiState
 import com.snake.mobilespoofing.ui.chat.ChatUiState
+import com.snake.mobilespoofing.ui.feedback.FeedbackUiState
 import com.snake.mobilespoofing.ui.social.SocialUiState
 
 /** What tapping the map means right now. */
@@ -65,6 +66,8 @@ data class MainUiState(
     val social: SocialUiState = SocialUiState(),
     /** State of the 管理入口 (admin) flow. */
     val admin: AdminUiState = AdminUiState(),
+    /** State of the 用户体验反馈 form. */
+    val feedback: FeedbackUiState = FeedbackUiState(),
     /** State of the 版本更新提醒 (app update) flow. */
     val update: UpdateUiState = UpdateUiState(),
     /** Current bottom tab. Kept here so AI actions (OpenTab) and the state summary can see it. */

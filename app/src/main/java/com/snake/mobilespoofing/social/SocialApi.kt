@@ -26,6 +26,7 @@ interface SocialApi {
         conversationId: Long,
         after: Long = 0,
         limit: Int = 50,
+        before: Long? = null,
     ): List<MessageDto>
 
     /** POST /api/conversations/{id}/messages `{content,kind}` -> `{id}`; kind is text/system/image. */
@@ -96,10 +97,12 @@ class HttpSocialApi(
         conversationId: Long,
         after: Long,
         limit: Int,
+        before: Long?,
     ): List<MessageDto> =
         call(
             "GET",
-            "/api/conversations/$conversationId/messages?after=$after&limit=$limit",
+            "/api/conversations/$conversationId/messages?after=$after&limit=$limit" +
+                if (before != null) "&before=$before" else "",
             token,
         ) { SocialJson.parseMessages(it) }
 
