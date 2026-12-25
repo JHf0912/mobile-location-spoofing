@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Adaptive launcher icon background. -->
-    <!-- Xiaowei brand ink: a deep blue-black so the cyan pin and amber spark read at small sizes. -->
-    <color name="ic_launcher_background">#101820</color>
+    <!-- Xiaowei brand ink: match the app's primary near-black so the launcher icon belongs to the UI. -->
+    <color name="ic_launcher_background">#151B1F</color>
 </resources>

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Xiaowei (小位) launcher mark: a cyan location pin whose centre is a small chat-bubble face,
-  with an amber AI spark. The 108x108 canvas only guarantees the middle 72x72, so the 24x24 art
+  Xiaowei (小位) launcher mark: an off-white location pin whose centre is a small chat-bubble
+  face, with a cyan AI spark. The palette is the app's own primary/surface/accent trio. The
+  108x108 canvas only guarantees the middle 72x72, so the 24x24 art
   is scaled 2.4x and centred at (108 - 57.6) / 2 = 25.2. Eyes, smile and spark are drawn in the
   brand palette so the icon stays legible at 48 px.
 -->
@@ -16,22 +17,22 @@
         android:translateX="25.2"
         android:translateY="25.2">
         <path
-            android:fillColor="#FF29C0D2"
+            android:fillColor="#FFF4F6F7"
             android:pathData="M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z" />
         <path
-            android:fillColor="#FFF4F6F7"
+            android:fillColor="#FF151B1F"
             android:pathData="M9.45,9a2.55,2.55 0 1,0 5.1,0a2.55,2.55 0 1,0 -5.1,0z" />
         <path
-            android:fillColor="#FF101820"
+            android:fillColor="#FFF4F6F7"
             android:pathData="M10.45,8.55a0.72,0.72 0 1,0 1.44,0a0.72,0.72 0 1,0 -1.44,0zM12.11,8.55a0.72,0.72 0 1,0 1.44,0a0.72,0.72 0 1,0 -1.44,0z" />
         <path
             android:fillColor="#00000000"
-            android:strokeColor="#FF101820"
+            android:strokeColor="#FFF4F6F7"
             android:strokeWidth="0.85"
             android:strokeLineCap="round"
             android:pathData="M10.55,10.05C11.15,10.95 12.85,10.95 13.45,10.05" />
         <path
-            android:fillColor="#FFFFD43B"
+            android:fillColor="#FF29C0D2"
             android:pathData="M17.8,3.1L18.46,4.54L19.9,5.2L18.46,5.86L17.8,7.3L17.14,5.86L15.7,5.2L17.14,4.54z" />
     </group>
 </vector>
