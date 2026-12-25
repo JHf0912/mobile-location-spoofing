@@ -25,6 +25,9 @@ class AiActionValidatorTest {
             AppAiAction.SetEndBehavior("PING_PONG"),
             AppAiAction.AddFavorite("公司"),
             AppAiAction.SendChatMessage("小明", "你好"),
+            AppAiAction.AddFriend("小明"),
+            AppAiAction.OpenGroupChat("室友群"),
+            AppAiAction.SendGroupMessage("室友群", "今晚吃什么"),
             AppAiAction.GenerateScenario("从图书馆到食堂"),
         )
         actions.forEach { assertTrue("expected valid: $it -> ${AiActionValidator.validate(it)}", AiActionValidator.isValid(it)) }
@@ -103,5 +106,17 @@ class AiActionValidatorTest {
         )
         assertEquals(1, errors.size)
         assertTrue(errors.single().contains("actions[1]"))
+    }
+
+    @Test
+    fun `social action names and text are bounded`() {
+        assertFalse(AiActionValidator.isValid(AppAiAction.AddFriend(" ")))
+        assertFalse(AiActionValidator.isValid(AppAiAction.AddFriend("x".repeat(41))))
+        assertFalse(AiActionValidator.isValid(AppAiAction.OpenGroupChat(" ")))
+        assertFalse(AiActionValidator.isValid(AppAiAction.OpenGroupChat("x".repeat(41))))
+        assertFalse(AiActionValidator.isValid(AppAiAction.SendGroupMessage(" ", "hi")))
+        assertFalse(AiActionValidator.isValid(AppAiAction.SendGroupMessage("室友群", " ")))
+        assertFalse(AiActionValidator.isValid(AppAiAction.SendGroupMessage("室友群", "x".repeat(501))))
+        assertTrue(AiActionValidator.isValid(AppAiAction.SendGroupMessage("室友群", "x".repeat(500))))
     }
 }

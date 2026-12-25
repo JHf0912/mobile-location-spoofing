@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.core.model.FavoriteItem
-import com.snake.mobilespoofing.ui.formatPoint
 import com.snake.mobilespoofing.ui.theme.AppRadius
 import com.snake.mobilespoofing.ui.theme.AppSize
 import com.snake.mobilespoofing.ui.theme.AppSpacing
@@ -255,25 +254,13 @@ fun FavoriteSection(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
-                                ) {
+                                val group = item.groupName.trim()
+                                if (group.isNotEmpty()) {
                                     Text(
-                                        text = formatPoint(item.point.latitude, item.point.longitude),
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = colors.muted,
+                                        text = group,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.accentCyan,
                                     )
-                                    val group = item.groupName.trim()
-                                    if (group.isNotEmpty()) {
-                                        Text(
-                                            text = group,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.accentCyan,
-                                        )
-                                    }
                                 }
                             }
                             IconButton(onClick = { onDelete(item.id) }) {

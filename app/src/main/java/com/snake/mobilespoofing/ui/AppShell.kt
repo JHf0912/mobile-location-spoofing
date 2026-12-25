@@ -79,6 +79,7 @@ internal fun AppTabShell(
                         onRemoveAttachment = viewModel::removeChatAttachment,
                         onAttachmentError = viewModel::setChatAttachmentError,
                         onClearAttachmentError = viewModel::clearChatAttachmentError,
+                        onClearMemory = viewModel::clearAiMemory,
                     )
 
                     AppTab.LOCATION -> MainRoute(

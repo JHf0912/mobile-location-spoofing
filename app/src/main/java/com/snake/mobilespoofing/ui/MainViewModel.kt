@@ -21,6 +21,7 @@ import com.snake.mobilespoofing.admin.AdminApiException
 import com.snake.mobilespoofing.admin.isBadKey
 import com.snake.mobilespoofing.feedback.FeedbackApi
 import com.snake.mobilespoofing.ai.AiAssistantController
+import com.snake.mobilespoofing.ai.AiMemoryPolicy
 import com.snake.mobilespoofing.ai.LlmConfig
 import com.snake.mobilespoofing.ai.ScenarioDraft
 import com.snake.mobilespoofing.ai.action.AiActionCatalog
@@ -29,6 +30,8 @@ import com.snake.mobilespoofing.ai.action.AiActionParser
 import com.snake.mobilespoofing.ai.action.AiPlan
 import com.snake.mobilespoofing.ai.action.AppAiAction
 import com.snake.mobilespoofing.ai.action.LocalAiCommandParser
+import com.snake.mobilespoofing.ai.action.SocialActionMatcher
+import com.snake.mobilespoofing.ai.action.SocialTargetMatch
 import com.snake.mobilespoofing.core.data.ChatConversationEntity
 import com.snake.mobilespoofing.core.data.ChatMessageEntity
 import com.snake.mobilespoofing.core.data.ChatRepository
@@ -87,10 +90,12 @@ import com.snake.mobilespoofing.ui.chat.AiActionConfirmation
 import com.snake.mobilespoofing.ui.chat.AiActionConfirmationDecision
 import com.snake.mobilespoofing.ui.chat.AiActionExecutor
 import com.snake.mobilespoofing.ui.chat.AiActionText
+import com.snake.mobilespoofing.ui.chat.AiMemoryStore
 import com.snake.mobilespoofing.ui.geo.RegionDirectory
 import com.snake.mobilespoofing.ui.geo.RegionHit
 import com.snake.mobilespoofing.ui.geo.AmapPlaceSearcher
 import com.snake.mobilespoofing.ui.geo.PlaceHit
+import com.snake.mobilespoofing.ui.geo.PlaceFavoriteMatcher
 import com.snake.mobilespoofing.ui.geo.PlaceSearchOutcome
 import com.snake.mobilespoofing.ui.geo.PlaceSearchSource
 import com.snake.mobilespoofing.ui.geo.distanceMetersFrom
@@ -109,6 +114,7 @@ import com.snake.mobilespoofing.ui.scenario.scenarioNameError
 import com.snake.mobilespoofing.ui.social.displayName
 import com.snake.mobilespoofing.ui.social.displayNameOf
 import com.snake.mobilespoofing.ui.social.remarkForNickname
+import com.snake.mobilespoofing.ui.social.SocialOperationResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -156,6 +162,9 @@ class MainViewModel @Inject constructor(
     /** Local (SharedPreferences) store for the chat list's pinned / muted conversation ids. */
     private val socialPrefs = com.snake.mobilespoofing.ui.social.SocialPrefs(appContext)
 
+    /** Local-only long-term memory / personal profile for the AI chat. */
+    private val aiMemoryStore = AiMemoryStore(appContext)
+
     /** Executes a validated [AppAiAction] against this ViewModel's own operations. */
     private val aiActionExecutor = AiActionExecutor(this)
 
@@ -171,6 +180,9 @@ class MainViewModel @Inject constructor(
      */
     private var userSearchJob: Job? = null
 
+    /** Serializes heart toggles on the place-search screen so a double tap cannot save twice. */
+    private var placeFavoriteJob: Job? = null
+
     /** The startup fix is requested at most once per ViewModel, never on every resume. */
     private var defaultLocationRequested = false
 
@@ -183,6 +195,7 @@ class MainViewModel @Inject constructor(
     )
 
     init {
+        _uiState.update { it.copy(chat = it.chat.copy(memories = aiMemoryStore.load())) }
         // Restore before the collectors start: the session collector emits immediately, and a
         // restore afterwards would overwrite whatever it just published.
         restoreEditorState()
@@ -448,6 +461,35 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Heart button on a place-search result: save the place (its human name + WGS84 point) or
+     * remove the existing favorite at the same name/place. Favorites still flow from Room, so the
+     * heart state and the list below the map update from the same source of truth.
+     */
+    fun togglePlaceFavorite(hit: PlaceHit) {
+        if (placeFavoriteJob?.isActive == true) return
+        placeFavoriteJob = viewModelScope.launch {
+            try {
+                val existing = PlaceFavoriteMatcher.findFavorite(hit, _uiState.value.favorites)
+                if (existing != null) {
+                    favoriteRepository.delete(existing.id)
+                    _uiState.update { it.copy(message = appContext.getString(R.string.place_search_favorite_removed)) }
+                } else {
+                    val name = PlaceFavoriteMatcher.displayName(hit)
+                        .ifBlank { appContext.getString(R.string.favorite_unnamed) }
+                    favoriteRepository.save(name, PlaceFavoriteMatcher.wgs84Point(hit))
+                    _uiState.update { it.copy(message = appContext.getString(R.string.msg_favorite_saved)) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(message = appContext.getString(R.string.msg_save_failed, e.message.orEmpty()))
+                }
+            }
+        }
+    }
+
     private fun PlaceHit.withDistanceFrom(origin: GeoPoint?): PlaceHit =
         copy(distanceMeters = distanceMetersFrom(origin, this))
 
@@ -567,7 +609,12 @@ class MainViewModel @Inject constructor(
         val wgs84 = CoordinateTransformer.toWgs84(item.point)
         updateEditorState { state ->
             when (state.mode) {
-                SimulationMode.STATIC -> state.copy(selectedPoint = wgs84, message = null).clearedPlaceLabel()
+                SimulationMode.STATIC -> state.copy(
+                    selectedPoint = wgs84,
+                    message = null,
+                    selectedPointLabel = item.name.trim().takeIf { it.isNotEmpty() },
+                    selectedPointAddress = null,
+                )
                 // In route mode a favorite is a waypoint, not a replacement for the whole route.
                 SimulationMode.ROUTE -> state.copy(
                     routeWaypoints = state.appendedWaypoint(wgs84),
@@ -1106,6 +1153,21 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** Clears all AI long-term memories when the user asks to forget the personal profile. */
+    fun clearAiMemory() {
+        aiMemoryStore.save(emptyList())
+        _uiState.update { it.copy(chat = it.chat.copy(memories = emptyList())) }
+    }
+
+    private fun absorbAiMemories(plan: AiPlan) {
+        if (plan.memories.isEmpty()) return
+        val before = _uiState.value.chat.memories
+        val merged = AiMemoryPolicy.merge(before, plan.memories)
+        if (merged == before) return
+        aiMemoryStore.save(merged)
+        _uiState.update { it.copy(chat = it.chat.copy(memories = merged)) }
+    }
+
     fun selectChatConversation(conversationId: Long) {
         if (_uiState.value.chat.sending) return
         activateChatConversation(conversationId)
@@ -1272,6 +1334,7 @@ class MainViewModel @Inject constructor(
      * `chat.pendingActions` and answered with 「确认执行吗？」; the next 确认/取消 resolves them.
      */
     private suspend fun deliverAiPlan(conversationId: Long, plan: AiPlan) {
+        absorbAiMemories(plan)
         val reply = plan.reply.trim()
         if (plan.actions.isEmpty()) {
             insertAssistantText(conversationId, reply.ifEmpty { appContext.getString(R.string.chat_error_generic) })
@@ -2911,29 +2974,42 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    private suspend fun openChatWithNickname(nickname: String): Boolean {
-        val token = authRepository.cachedToken() ?: return false
+    private fun aiChatErrorText(error: SocialApiException): String = when {
+        error.isUnauthorized -> "登录已过期，请重新登录。"
+        error.status == 404 -> "没有找到这个用户，请确认昵称是否正确。"
+        error.status == 403 && error.message.contains("还不是好友") ->
+            "对方还不是你的好友。先发送好友申请，等对方通过后再发消息。"
+        else -> socialErrorText(error)
+    }
+
+    private fun aiSocialError(error: Throwable): String = when (error) {
+        is SocialApiException -> aiChatErrorText(error)
+        else -> socialErrorText(error)
+    }
+
+    suspend fun aiOpenChat(nickname: String): SocialOperationResult {
+        val token = authRepository.cachedToken()
+            ?: return SocialOperationResult(false, "请先登录后再使用聊天功能。")
         return try {
             val id = socialApi.createDm(token, nickname)
             _uiState.update { it.copy(currentTab = AppTab.CHAT, currentScreen = AppScreen.HOME) }
             openSocialConversation(localDmConversation(id, nickname))
             refreshSocialConversations()
             navigateTo(AppScreen.CHAT_ROOM)
-            true
+            SocialOperationResult(true, "已打开与「$nickname」的聊天。")
         } catch (e: CancellationException) {
             throw e
         } catch (e: SocialApiException) {
             if (e.isUnauthorized) onSocialUnauthorized()
-            false
+            SocialOperationResult(false, aiChatErrorText(e))
         } catch (e: Exception) {
-            false
+            SocialOperationResult(false, aiSocialError(e))
         }
     }
 
-    suspend fun aiOpenChat(nickname: String): Boolean = openChatWithNickname(nickname)
-
-    suspend fun aiSendChatMessage(nickname: String, text: String): Boolean {
-        val token = authRepository.cachedToken() ?: return false
+    suspend fun aiSendChatMessage(nickname: String, text: String): SocialOperationResult {
+        val token = authRepository.cachedToken()
+            ?: return SocialOperationResult(false, "请先登录后再使用聊天功能。")
         return try {
             val id = socialApi.createDm(token, nickname)
             val messageId = socialApi.sendMessage(token, id, text)
@@ -2958,14 +3034,189 @@ class MainViewModel @Inject constructor(
                     state
                 }
             }
-            true
+            SocialOperationResult(true, "已发送给「$nickname」：$text")
         } catch (e: CancellationException) {
             throw e
         } catch (e: SocialApiException) {
             if (e.isUnauthorized) onSocialUnauthorized()
-            false
+            SocialOperationResult(false, aiChatErrorText(e))
         } catch (e: Exception) {
-            false
+            SocialOperationResult(false, aiSocialError(e))
+        }
+    }
+
+    private fun aiUserCandidate(user: com.snake.mobilespoofing.social.UserDto): String =
+        "${user.nickname}（${user.userCode.ifBlank { user.id.toString() }}）"
+
+    private suspend fun aiSendFriendRequest(
+        token: String,
+        user: com.snake.mobilespoofing.social.UserDto,
+    ): SocialOperationResult = try {
+        socialApi.sendFriendRequest(token, user.nickname)
+        _uiState.update {
+            it.copy(
+                social = it.social.copy(
+                    sentFriendRequestIds = it.social.sentFriendRequestIds + user.id,
+                    actionMessage = "已向「${user.nickname}」发送好友申请",
+                ),
+            )
+        }
+        SocialOperationResult(true, "已向「${user.nickname}」发送好友申请，等待对方通过。")
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: SocialApiException) {
+        if (e.isUnauthorized) onSocialUnauthorized()
+        when {
+            e.status == 409 && e.message.contains("已经是好友") ->
+                SocialOperationResult(true, "你和「${user.nickname}」已经是好友了，可以直接发消息。")
+            e.status == 409 && e.message.contains("已申请") ->
+                SocialOperationResult(true, "已经向「${user.nickname}」发送过好友申请了，请等待对方处理。")
+            e.status == 400 && e.message.contains("不能加自己") ->
+                SocialOperationResult(false, "不能添加自己为好友。")
+            else -> SocialOperationResult(false, socialErrorText(e))
+        }
+    } catch (e: Exception) {
+        SocialOperationResult(false, socialErrorText(e))
+    }
+
+    /** The AI add_friend action: find one unambiguous user, then send the real friend request. */
+    suspend fun aiAddFriend(query: String): SocialOperationResult {
+        val q = query.trim()
+        if (q.isEmpty()) return SocialOperationResult(false, "请提供要添加的好友昵称或用户 ID。")
+        val token = authRepository.cachedToken()
+            ?: return SocialOperationResult(false, "请先登录后再添加好友。")
+        return try {
+            val users = socialApi.searchUsers(token, q)
+            when (val match = SocialActionMatcher.matchUser(q, users)) {
+                is SocialTargetMatch.Found -> aiSendFriendRequest(token, match.target)
+                is SocialTargetMatch.Multiple -> SocialOperationResult(
+                    false,
+                    "找到多个匹配的用户：${match.candidates.take(5).joinToString("、") { aiUserCandidate(it) }}。请用用户 ID 再试。",
+                )
+                is SocialTargetMatch.None -> if (match.suggestions.isEmpty()) {
+                    SocialOperationResult(false, "没有找到昵称或用户 ID 为「$q」的用户。")
+                } else {
+                    SocialOperationResult(
+                        false,
+                        "没有找到完全匹配的用户。相关用户：${match.suggestions.take(5).joinToString("、") { aiUserCandidate(it) }}。请说出完整昵称或用户 ID。",
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SocialApiException) {
+            if (e.isUnauthorized) onSocialUnauthorized()
+            SocialOperationResult(false, aiChatErrorText(e))
+        } catch (e: Exception) {
+            SocialOperationResult(false, socialErrorText(e))
+        }
+    }
+
+    /** Fetches fresh conversations and resolves one group name without guessing between candidates. */
+    private suspend fun aiResolveGroup(
+        token: String,
+        groupName: String,
+    ): SocialTargetMatch<com.snake.mobilespoofing.social.ConversationDto> {
+        val conversations = socialApi.listConversations(token)
+        _uiState.update { state ->
+            state.copy(
+                social = state.social.copy(
+                    conversations = conversations,
+                    conversationsLoaded = true,
+                ),
+            )
+        }
+        return SocialActionMatcher.matchGroup(groupName, conversations)
+    }
+
+    private fun aiGroupFailure(
+        groupName: String,
+        match: SocialTargetMatch<com.snake.mobilespoofing.social.ConversationDto>,
+    ): SocialOperationResult = when (match) {
+        is SocialTargetMatch.Found -> SocialOperationResult(false, "内部匹配状态异常。")
+        is SocialTargetMatch.Multiple -> SocialOperationResult(
+            false,
+            "找到多个名称相近的群聊：${match.candidates.take(5).joinToString("、") { "${it.name}（ID ${it.id}）" }}。请把群名说完整。",
+        )
+        is SocialTargetMatch.None -> SocialOperationResult(
+            false,
+            "没有找到名为「$groupName」的群聊。请确认群名，或到聊天列表查看你已加入的群。",
+        )
+    }
+
+    suspend fun aiOpenGroupChat(groupName: String): SocialOperationResult {
+        val token = authRepository.cachedToken()
+            ?: return SocialOperationResult(false, "请先登录后再使用聊天功能。")
+        return try {
+            when (val match = aiResolveGroup(token, groupName)) {
+                is SocialTargetMatch.Found -> {
+                    _uiState.update { it.copy(currentTab = AppTab.CHAT, currentScreen = AppScreen.HOME) }
+                    openSocialConversation(match.target)
+                    SocialOperationResult(true, "已打开群聊「${match.target.name}」。")
+                }
+                is SocialTargetMatch.Multiple,
+                is SocialTargetMatch.None,
+                -> aiGroupFailure(groupName, match)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SocialApiException) {
+            if (e.isUnauthorized) onSocialUnauthorized()
+            SocialOperationResult(false, aiChatErrorText(e))
+        } catch (e: Exception) {
+            SocialOperationResult(false, socialErrorText(e))
+        }
+    }
+
+    suspend fun aiSendGroupMessage(groupName: String, text: String): SocialOperationResult {
+        val token = authRepository.cachedToken()
+            ?: return SocialOperationResult(false, "请先登录后再使用聊天功能。")
+        return try {
+            when (val match = aiResolveGroup(token, groupName)) {
+                is SocialTargetMatch.Found -> {
+                    val group = match.target
+                    val messageId = socialApi.sendMessage(token, group.id, text)
+                    val user = _uiState.value.account.user
+                    val now = System.currentTimeMillis()
+                    val message = com.snake.mobilespoofing.social.MessageDto(
+                        id = messageId,
+                        senderId = user?.id ?: 0L,
+                        senderNickname = user?.nickname.orEmpty(),
+                        kind = "text",
+                        content = text,
+                        createdAt = now,
+                    )
+                    _uiState.update { state ->
+                        state.copy(
+                            social = state.social.copy(
+                                conversations = state.social.conversations.map {
+                                    if (it.id == group.id) {
+                                        it.copy(lastContent = text, lastAt = now / 1000L, lastKind = "text")
+                                    } else {
+                                        it
+                                    }
+                                },
+                                messages = if (state.social.activeConversationId == group.id) {
+                                    state.social.messages + message
+                                } else {
+                                    state.social.messages
+                                },
+                            ),
+                        )
+                    }
+                    SocialOperationResult(true, "已发送到群聊「${group.name}」：$text")
+                }
+                is SocialTargetMatch.Multiple,
+                is SocialTargetMatch.None,
+                -> aiGroupFailure(groupName, match)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SocialApiException) {
+            if (e.isUnauthorized) onSocialUnauthorized()
+            SocialOperationResult(false, aiChatErrorText(e))
+        } catch (e: Exception) {
+            SocialOperationResult(false, socialErrorText(e))
         }
     }
 

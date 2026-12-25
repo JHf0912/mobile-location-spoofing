@@ -31,6 +31,9 @@ object AiActionNames {
     const val DIAGNOSE = "diagnose"
     const val OPEN_CHAT = "open_chat"
     const val SEND_CHAT_MESSAGE = "send_chat_message"
+    const val ADD_FRIEND = "add_friend"
+    const val OPEN_GROUP_CHAT = "open_group_chat"
+    const val SEND_GROUP_MESSAGE = "send_group_message"
     const val OPEN_ADMIN = "open_admin"
     const val LOGOUT = "logout"
     const val GENERATE_SCENARIO = "generate_scenario"
@@ -63,6 +66,9 @@ object AiActionNames {
         DIAGNOSE,
         OPEN_CHAT,
         SEND_CHAT_MESSAGE,
+        ADD_FRIEND,
+        OPEN_GROUP_CHAT,
+        SEND_GROUP_MESSAGE,
         OPEN_ADMIN,
         LOGOUT,
         GENERATE_SCENARIO,

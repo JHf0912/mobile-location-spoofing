@@ -11,6 +11,7 @@
     <string name="status_error">异常</string>
     <string name="status_ready">已就绪</string>
     <string name="status_not_started">未开始</string>
+    <string name="status_location_selected">已选择地图位置</string>
     <string name="status_mode_static">单点</string>
     <string name="status_mode_route">路线</string>
     <string name="status_elapsed">已运行 %1$s</string>
@@ -20,8 +21,8 @@
 
     <!-- Sections -->
     <string name="section_location">位置选择</string>
-    <string name="section_location_hint_static">点击地图设置模拟坐标</string>
-    <string name="section_location_hint_route">依次点击地图添加途经点</string>
+    <string name="section_location_hint_static">搜索地点或点击地图选择模拟位置</string>
+    <string name="section_location_hint_route">搜索地点或依次点击地图添加途经点</string>
     <string name="section_route">路线设置</string>
     <string name="section_setup">准备</string>
     <string name="section_setup_hint">按顺序完成这些设置</string>
@@ -295,7 +296,7 @@
     <string name="chat_scenario_generator">场景生成</string>
     <string name="chat_welcome_badge">AI</string>
     <string name="chat_welcome_title">你好，我是 AI 助手</string>
-    <string name="chat_welcome_subtitle">可以问我关于模拟定位的问题，也可以让我帮你生成定位场景。</string>
+    <string name="chat_welcome_subtitle">可以问我关于模拟定位的问题，也可以让我帮你生成定位场景、记住你的偏好。</string>
     <string name="chat_quick_prompts">试试这样问</string>
     <string name="chat_chip_route">帮我生成从 32.4698,119.9402 到 32.4705,119.9415 的步行路线</string>
     <string name="chat_chip_not_working">模拟定位为什么没生效？</string>
@@ -309,6 +310,11 @@
     <string name="chat_no_llm_reply">当前未配置 LLM API Key，无法进行 AI 问答。可以点「场景生成」使用离线解析，或直接在对话里描述坐标，例如「单点 32.4698,119.9402，步行」。</string>
     <string name="chat_scenario_failed">没能生成场景，请换个说法再试一次。</string>
     <string name="chat_history_title">历史对话</string>
+    <string name="chat_memory">记忆</string>
+    <string name="chat_memory_title">AI 长期记忆</string>
+    <string name="chat_memory_subtitle">以下信息保存在本机，并在每次对话时提供给 AI 服务，用来更了解你。</string>
+    <string name="chat_memory_empty">还没有记住任何信息。在聊天里告诉我你的称呼、所在城市、学校、喜好等，我会记下来。</string>
+    <string name="chat_memory_clear">清空记忆</string>
     <string name="chat_history_empty">还没有历史对话</string>
     <string name="chat_untitled">未命名对话</string>
     <string name="chat_delete">删除对话</string>
@@ -652,6 +658,9 @@
     <string name="place_search_no_result">没有找到相关地点，试试换个关键词</string>
     <string name="place_search_error">搜索失败，请检查网络后重试</string>
     <string name="place_search_retry">重试</string>
+    <string name="place_search_favorite_add">收藏</string>
+    <string name="place_search_favorite_remove">取消收藏</string>
+    <string name="place_search_favorite_removed">已取消收藏</string>
 
     <!-- v0.1.8 语音 / 视频 / 备注 / 通知 -->
     <string name="social_media_too_large">文件超过 %1$dMB，无法发送</string>

@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -25,9 +28,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.core.geo.EndBehavior
@@ -43,7 +48,6 @@ import com.snake.mobilespoofing.ui.scenario.routeSummaryText
 import com.snake.mobilespoofing.ui.components.AppTopBar
 import com.snake.mobilespoofing.ui.components.BottomActionBar
 import com.snake.mobilespoofing.ui.components.BoundaryNote
-import com.snake.mobilespoofing.ui.components.CoordinateInputField
 import com.snake.mobilespoofing.ui.components.FavoriteSection
 import com.snake.mobilespoofing.ui.components.LiveDiagnosticsCard
 import com.snake.mobilespoofing.ui.components.MapCard
@@ -76,6 +80,8 @@ data class MainActions(
         { _, _ -> PlaceSearchOutcome(emptyList(), PlaceSearchSource.ONLINE) },
     /** Applies a search result (GCJ02) through the normal point/waypoint path. */
     val onSelectPlace: (PlaceHit) -> Unit = {},
+    /** Adds a search hit to favorites, or removes it again when its heart is already filled. */
+    val onTogglePlaceFavorite: (PlaceHit) -> Unit = {},
     /** Kept for compatibility with older callers; the search page uses [onSelectPlace]. */
     val onSelectWgsPoint: (Double, Double) -> Unit = { _, _ -> },
     /**
@@ -114,6 +120,8 @@ fun MainScreen(
             search = actions.onSearchPlaces,
             history = placeHistory,
             currentPoint = state.selectedPoint,
+            favorites = state.favorites,
+            onToggleFavorite = actions.onTogglePlaceFavorite,
             onPick = { hit ->
                 actions.onSelectPlace(hit)
                 showRegionSearch = false
@@ -176,13 +184,6 @@ fun MainScreen(
                             selected = state.mode,
                             onSelected = actions.onModeChanged,
                         )
-                        MapCard(
-                            state = state,
-                            onPointSelected = { latLng ->
-                                actions.onMapPointSelected(latLng.latitude, latLng.longitude)
-                            },
-                        )
-                        CoordinateInputField(onSubmit = actions.onCoordinateInput)
                         OutlinedButton(
                             onClick = { showRegionSearch = true },
                             modifier = Modifier
@@ -190,13 +191,33 @@ fun MainScreen(
                                 .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(AppRadius.chip),
                             border = BorderStroke(1.dp, colors.hairline),
+                            contentPadding = PaddingValues(horizontal = AppSpacing.lg),
                         ) {
-                            Text(
-                                text = stringResource(R.string.geo_search_open),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.ink,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = colors.muted,
+                                )
+                                Text(
+                                    text = stringResource(R.string.place_search_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
+                        MapCard(
+                            state = state,
+                            onPointSelected = { latLng ->
+                                actions.onMapPointSelected(latLng.latitude, latLng.longitude)
+                            },
+                        )
                     }
                 }
             }

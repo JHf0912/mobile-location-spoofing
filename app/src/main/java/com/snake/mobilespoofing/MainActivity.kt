@@ -481,6 +481,7 @@ internal fun MainRoute(
             onSelectWgsPoint = viewModel::selectWgsPoint,
             onSearchPlaces = viewModel::searchPlaces,
             onSelectPlace = viewModel::selectPlace,
+            onTogglePlaceFavorite = viewModel::togglePlaceFavorite,
             onSaveFavorite = { name, group, onSaved -> viewModel.saveFavorite(name, group, onSaved) },
             onRemoveFavorite = viewModel::removeFavorite,
             onPickFavorite = viewModel::pickFavorite,

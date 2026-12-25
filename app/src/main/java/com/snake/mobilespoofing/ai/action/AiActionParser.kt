@@ -1,6 +1,7 @@
 package com.snake.mobilespoofing.ai.action
 
 import com.snake.mobilespoofing.ai.jsonObjectCandidates
+import com.snake.mobilespoofing.ai.AiMemoryPolicy
 import com.snake.mobilespoofing.core.model.CoordType
 import com.snake.mobilespoofing.core.model.GeoPoint
 import org.json.JSONArray
@@ -76,9 +77,10 @@ object AiActionParser {
         }
 
         val rawActions = root.opt("actions")
+        val memories = readMemories(root)
         if (rawActions == null || rawActions == JSONObject.NULL) {
             // A reply-only object is a valid conversational answer with nothing to execute.
-            return if (errors.isEmpty()) AiActionParseResult(AiPlan(reply))
+            return if (errors.isEmpty()) AiActionParseResult(AiPlan(reply, memories = memories))
             else AiActionParseResult(plan = null, errors = errors)
         }
         if (rawActions !is JSONArray) {
@@ -110,7 +112,23 @@ object AiActionParser {
         }
 
         if (errors.isNotEmpty()) return AiActionParseResult(plan = null, errors = errors)
-        return AiActionParseResult(AiPlan(reply = reply, actions = actions))
+        return AiActionParseResult(AiPlan(reply = reply, actions = actions, memories = memories))
+    }
+
+    /**
+     * Optional `memory` (alias `memories`) array in a normal reply. It is additive: a malformed
+     * memory field never rejects the rest of the plan, because memory extraction is best-effort.
+     */
+    private fun readMemories(root: JSONObject): List<String> {
+        val raw = root.opt("memory") ?: root.opt("memories") ?: return emptyList()
+        if (raw == JSONObject.NULL) return emptyList()
+        val array = raw as? JSONArray ?: return emptyList()
+        val values = ArrayList<String>(array.length())
+        for (index in 0 until array.length()) {
+            val value = array.opt(index) as? String ?: continue
+            values += value
+        }
+        return AiMemoryPolicy.normalize(values).take(AiMemoryPolicy.MAX_PER_TURN)
     }
 
     private fun readAction(obj: JSONObject): AppAiAction {
@@ -182,6 +200,26 @@ object AiActionParser {
             AiActionNames.SEND_CHAT_MESSAGE -> AppAiAction.SendChatMessage(
                 nickname = requiredString(args, "nickname", "nickName"),
                 text = requiredString(args, "text", "message"),
+            )
+            AiActionNames.ADD_FRIEND -> AppAiAction.AddFriend(
+                query = requiredString(
+                    args,
+                    "query",
+                    "nickname",
+                    "nickName",
+                    "name",
+                    "userCode",
+                    "user_code",
+                    "userId",
+                    "user_id",
+                ),
+            )
+            AiActionNames.OPEN_GROUP_CHAT -> AppAiAction.OpenGroupChat(
+                group = requiredString(args, "group", "groupName", "group_name", "name"),
+            )
+            AiActionNames.SEND_GROUP_MESSAGE -> AppAiAction.SendGroupMessage(
+                group = requiredString(args, "group", "groupName", "group_name", "name"),
+                text = requiredString(args, "text", "message", "content"),
             )
             AiActionNames.OPEN_ADMIN -> AppAiAction.OpenAdmin
             AiActionNames.LOGOUT -> AppAiAction.Logout

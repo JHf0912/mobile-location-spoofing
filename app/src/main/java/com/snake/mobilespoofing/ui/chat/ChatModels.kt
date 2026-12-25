@@ -39,6 +39,11 @@ data class ChatUiState(
     val pendingAttachments: List<ChatAttachment> = emptyList(),
     /** Last attachment policy / import error shown by the composer. */
     val attachmentError: String? = null,
+    /**
+     * Long-lived personal facts the AI has remembered across conversations, e.g. “用户喜欢喝奶茶”.
+     * Stored only on this device and injected into later chats as a small profile block.
+     */
+    val memories: List<String> = emptyList(),
 ) {
     val canSend: Boolean get() = (input.isNotBlank() || pendingAttachments.isNotEmpty()) && !sending
 }

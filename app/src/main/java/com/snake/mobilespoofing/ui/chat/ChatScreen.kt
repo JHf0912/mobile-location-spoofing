@@ -94,11 +94,13 @@ fun ChatScreen(
     onRemoveAttachment: (String) -> Unit,
     onAttachmentError: (String) -> Unit,
     onClearAttachmentError: () -> Unit,
+    onClearMemory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.appColors
     val chat = uiState.chat
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showMemory by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         // The IME inset is handled by AppTabShell (the shell pads for the keyboard and hides the
@@ -109,6 +111,7 @@ fun ChatScreen(
             ChatTopBar(
                 onNewConversation = onNewConversation,
                 onOpenHistory = { showHistory = true },
+                onOpenMemory = { showMemory = true },
                 onOpenScenarioAssistant = onOpenScenarioAssistant,
             )
         },
@@ -159,12 +162,24 @@ fun ChatScreen(
             onDeleteConversation = onDeleteConversation,
         )
     }
+
+    if (showMemory) {
+        AiMemoryDialog(
+            memories = chat.memories,
+            onDismiss = { showMemory = false },
+            onClear = {
+                onClearMemory()
+                showMemory = false
+            },
+        )
+    }
 }
 
 @Composable
 private fun ChatTopBar(
     onNewConversation: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenMemory: () -> Unit,
     onOpenScenarioAssistant: () -> Unit,
 ) {
     val colors = MaterialTheme.appColors
@@ -186,9 +201,70 @@ private fun ChatTopBar(
             )
             ChatTopAction(R.string.chat_new, onNewConversation)
             ChatTopAction(R.string.chat_history, onOpenHistory)
+            ChatTopAction(R.string.chat_memory, onOpenMemory)
             ChatTopAction(R.string.chat_scenario_generator, onOpenScenarioAssistant)
         }
         HorizontalDivider(color = colors.hairline)
+    }
+}
+
+@Composable
+private fun AiMemoryDialog(
+    memories: List<String>,
+    onDismiss: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val colors = MaterialTheme.appColors
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(AppRadius.card), color = colors.surface) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(AppSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.chat_memory_title),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text(text = stringResource(R.string.chat_close))
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.chat_memory_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                )
+                if (memories.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.chat_memory_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.muted,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                    ) {
+                        items(memories) { memory ->
+                            Text(
+                                text = "· $memory",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.ink,
+                            )
+                        }
+                    }
+                    TextButton(onClick = onClear) {
+                        Text(
+                            text = stringResource(R.string.chat_memory_clear),
+                            color = colors.danger,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

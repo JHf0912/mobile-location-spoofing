@@ -1,6 +1,7 @@
 package com.snake.mobilespoofing.ui.chat
 
 import com.snake.mobilespoofing.ai.AiDiagnosis
+import com.snake.mobilespoofing.ai.AiMemoryPolicy
 import com.snake.mobilespoofing.ai.DiagnosticsSnapshot
 import com.snake.mobilespoofing.ai.action.AiActionValidator
 import com.snake.mobilespoofing.ai.action.AppAiAction
@@ -9,6 +10,7 @@ import com.snake.mobilespoofing.core.geo.EndBehavior
 import com.snake.mobilespoofing.core.geo.TravelSpeeds
 import com.snake.mobilespoofing.core.model.FavoriteItem
 import com.snake.mobilespoofing.core.model.GeoPoint
+import com.snake.mobilespoofing.core.model.SessionState
 import com.snake.mobilespoofing.ui.AppScreen
 import com.snake.mobilespoofing.ui.AppTab
 import com.snake.mobilespoofing.ui.MainUiState
@@ -78,6 +80,9 @@ internal class AiActionExecutor(private val viewModel: MainViewModel) {
                 AppAiAction.Diagnose -> AiActionResult(true, diagnose())
                 is AppAiAction.OpenChat -> openChat(action)
                 is AppAiAction.SendChatMessage -> sendChatMessage(action)
+                is AppAiAction.AddFriend -> addFriend(action)
+                is AppAiAction.OpenGroupChat -> openGroupChat(action)
+                is AppAiAction.SendGroupMessage -> sendGroupMessage(action)
                 AppAiAction.OpenAdmin -> {
                     viewModel.navigateTo(AppScreen.ADMIN)
                     ok("已打开管理入口。")
@@ -247,18 +252,32 @@ internal class AiActionExecutor(private val viewModel: MainViewModel) {
             viewModel.onTabSelected(AppTab.CHAT)
             return ok("已打开聊天。")
         }
-        return if (viewModel.aiOpenChat(nickname)) ok("已打开与「$nickname」的聊天。")
-        else fail("无法打开与「$nickname」的聊天，请确认已登录且对方存在。")
+        val result = viewModel.aiOpenChat(nickname)
+        return AiActionResult(result.ok, result.message)
     }
 
     private suspend fun sendChatMessage(action: AppAiAction.SendChatMessage): AiActionResult {
         val text = action.text.trim()
         if (text.isEmpty()) return fail("消息内容为空。")
-        return if (viewModel.aiSendChatMessage(action.nickname, text)) {
-            ok("已发送给「${action.nickname}」：$text")
-        } else {
-            fail("消息发送失败，请确认已登录且对方存在。")
-        }
+        val result = viewModel.aiSendChatMessage(action.nickname, text)
+        return AiActionResult(result.ok, result.message)
+    }
+
+    private suspend fun addFriend(action: AppAiAction.AddFriend): AiActionResult {
+        val result = viewModel.aiAddFriend(action.query)
+        return AiActionResult(result.ok, result.message)
+    }
+
+    private suspend fun openGroupChat(action: AppAiAction.OpenGroupChat): AiActionResult {
+        val result = viewModel.aiOpenGroupChat(action.group)
+        return AiActionResult(result.ok, result.message)
+    }
+
+    private suspend fun sendGroupMessage(action: AppAiAction.SendGroupMessage): AiActionResult {
+        val text = action.text.trim()
+        if (text.isEmpty()) return fail("消息内容为空。")
+        val result = viewModel.aiSendGroupMessage(action.group, text)
+        return AiActionResult(result.ok, result.message)
     }
 
     private suspend fun generateScenario(action: AppAiAction.GenerateScenario): AiActionResult {
@@ -286,7 +305,20 @@ object AiActionText {
     fun stateSummary(state: MainUiState): String = buildString {
         appendLine("当前 Tab：${state.currentTab.name}；当前页面：${state.currentScreen.name}")
         appendLine("模拟模式：${state.mode.name}")
-        appendLine("单点坐标：" + (state.selectedPoint?.let { point(it.latitude, it.longitude) } ?: "未设置"))
+        val selectedPoint = state.selectedPoint
+        val placeLabel = state.selectedPointLabel?.trim().orEmpty()
+        val placeAddress = state.selectedPointAddress?.trim().orEmpty()
+        appendLine(
+            "单点位置：" + when {
+                selectedPoint == null -> "未设置"
+                placeLabel.isNotEmpty() -> buildString {
+                    append(placeLabel)
+                    if (placeAddress.isNotEmpty() && placeAddress != placeLabel) append("，").append(placeAddress)
+                    append("（").append(point(selectedPoint.latitude, selectedPoint.longitude)).append("）")
+                }
+                else -> point(selectedPoint.latitude, selectedPoint.longitude)
+            },
+        )
         val routeText = if (state.routeWaypoints.isEmpty()) {
             ""
         } else {
@@ -297,6 +329,14 @@ object AiActionText {
         appendLine("路线途经点：${state.routeWaypoints.size} 个$routeText")
         appendLine("速度：${state.travelSpeed.name}；到达终点后：${state.endBehavior.name}")
         appendLine("会话状态：${state.session.phase.name}")
+        val livePoint = when (val session = state.session) {
+            is SessionState.Running -> session.lastPointWgs84
+            is SessionState.Degraded -> session.lastPointWgs84
+            else -> null
+        }
+        if (livePoint != null) {
+            appendLine("正在模拟的位置：${point(livePoint.latitude, livePoint.longitude)}")
+        }
         appendLine(
             "环境：定位权限=${yesNo(state.permissionGranted)}，模拟位置应用=${yesNo(state.canMock)}，" +
                 "电池白名单=${yesNo(state.batteryWhitelisted)}，通知权限=${yesNo(state.notificationsGranted)}，" +
@@ -307,6 +347,19 @@ object AiActionText {
         )
         appendLine("收藏：${state.favorites.size} 个" + names(state.favorites.map { it.name }))
         appendLine("场景：${state.scenarios.size} 个" + names(state.scenarios.map { it.name }))
+        val friendNames = state.social.friends.map { it.nickname }.filter { it.isNotBlank() }
+        if (friendNames.isNotEmpty()) {
+            appendLine("已加载好友：${friendNames.size} 个" + names(friendNames))
+        }
+        val groupNames = state.social.conversations
+            .filter { it.type == "group" }
+            .map { it.name }
+            .filter { it.isNotBlank() }
+            .distinct()
+        if (groupNames.isNotEmpty()) {
+            appendLine("已加载群聊：${groupNames.size} 个" + names(groupNames))
+        }
+        if (state.chat.memories.isNotEmpty()) append(AiMemoryPolicy.promptBlock(state.chat.memories))
         appendLine("历史记录：${state.runRecords.size} 条")
         appendLine("待确认动作：${state.chat.pendingActions.size} 个")
     }

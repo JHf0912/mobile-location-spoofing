@@ -28,6 +28,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,6 +61,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.R
+import com.snake.mobilespoofing.core.model.FavoriteItem
 import com.snake.mobilespoofing.core.model.GeoPoint
 import com.snake.mobilespoofing.ui.map.AMapConsent
 import com.snake.mobilespoofing.ui.map.AMapPrivacy
@@ -81,6 +84,8 @@ fun PlaceSearchScreen(
     search: suspend (String, Int) -> PlaceSearchOutcome,
     history: PlaceSearchHistory,
     currentPoint: GeoPoint?,
+    favorites: List<FavoriteItem> = emptyList(),
+    onToggleFavorite: (PlaceHit) -> Unit = {},
     onPick: (PlaceHit) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -189,6 +194,8 @@ fun PlaceSearchScreen(
                     loading = loading,
                     outcome = outcome,
                     currentPoint = currentPoint,
+                    favorites = favorites,
+                    onToggleFavorite = onToggleFavorite,
                     recents = recents,
                     onRecentClick = { term ->
                         query = term
@@ -270,6 +277,8 @@ private fun Content(
     loading: Boolean,
     outcome: PlaceSearchOutcome?,
     currentPoint: GeoPoint?,
+    favorites: List<FavoriteItem>,
+    onToggleFavorite: (PlaceHit) -> Unit,
     recents: List<String>,
     onRecentClick: (String) -> Unit,
     onPick: (PlaceHit) -> Unit,
@@ -347,9 +356,12 @@ private fun Content(
                 }
             }
             items(outcome.hits) { hit ->
+                val isFavorite = PlaceFavoriteMatcher.findFavorite(hit, favorites) != null
                 PlaceResultCard(
                     hit = hit,
                     distanceMeters = hit.distanceMeters ?: distanceMetersFrom(currentPoint, hit),
+                    isFavorite = isFavorite,
+                    onToggleFavorite = { onToggleFavorite(hit) },
                     onClick = { onPick(hit) },
                 )
             }
@@ -439,6 +451,8 @@ private fun SourceBadge(source: PlaceSearchSource) {
 private fun PlaceResultCard(
     hit: PlaceHit,
     distanceMeters: Double?,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.appColors
@@ -507,6 +521,15 @@ private fun PlaceResultCard(
                 }
             }
             Spacer(Modifier.width(AppSpacing.sm))
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = stringResource(
+                        if (isFavorite) R.string.place_search_favorite_remove else R.string.place_search_favorite_add,
+                    ),
+                    tint = if (isFavorite) colors.danger else colors.muted,
+                )
+            }
             Text(
                 text = stringResource(R.string.place_search_choose),
                 style = MaterialTheme.typography.labelMedium,

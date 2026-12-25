@@ -43,6 +43,9 @@ class AiActionCatalogTest {
         AppAiAction.Diagnose,
         AppAiAction.OpenChat("小明"),
         AppAiAction.SendChatMessage("小明", "你好"),
+        AppAiAction.AddFriend("小明"),
+        AppAiAction.OpenGroupChat("室友群"),
+        AppAiAction.SendGroupMessage("室友群", "今晚吃什么"),
         AppAiAction.OpenAdmin,
         AppAiAction.Logout,
         AppAiAction.GenerateScenario("校园路线"),
@@ -52,8 +55,8 @@ class AiActionCatalogTest {
     fun `every action has a unique snake_case name and the catalog covers all of them`() {
         val names = sampleActions.map(AiActionCatalog::nameOf)
 
-        assertEquals(29, names.size)
-        assertEquals(29, names.toSet().size)
+        assertEquals(32, names.size)
+        assertEquals(32, names.toSet().size)
         assertEquals(AiActionNames.ALL, names)
         assertTrue(names.all { it.matches(Regex("[a-z]+(_[a-z]+)*")) })
     }
@@ -78,6 +81,9 @@ class AiActionCatalogTest {
         assertTrue(catalog.contains("只输出一个 JSON 对象"))
         assertTrue(catalog.contains("set_route"))
         assertTrue(catalog.contains("WGS84"))
+        assertTrue(catalog.contains("add_friend"))
+        assertTrue(catalog.contains("send_group_message"))
+        assertTrue(catalog.contains("长期记忆"))
     }
 
     @Test

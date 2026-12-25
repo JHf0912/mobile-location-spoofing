@@ -9,6 +9,8 @@ package com.snake.mobilespoofing.ai.action
 data class AiPlan(
     val reply: String,
     val actions: List<AppAiAction> = emptyList(),
+    /** Optional personal facts extracted from this turn and added to the local long-term memory. */
+    val memories: List<String> = emptyList(),
 )
 
 /**

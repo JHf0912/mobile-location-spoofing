@@ -339,6 +339,9 @@ class AiActionParserTest {
             """{"name":"diagnose"}""",
             """{"name":"open_chat","args":{"nickname":"小明"}}""",
             """{"name":"send_chat_message","args":{"nickname":"小明","text":"你好"}}""",
+            """{"name":"add_friend","args":{"query":"小明"}}""",
+            """{"name":"open_group_chat","args":{"group":"室友群"}}""",
+            """{"name":"send_group_message","args":{"group":"室友群","text":"今晚吃什么"}}""",
             """{"name":"open_admin"}""",
             """{"name":"logout"}""",
             """{"name":"generate_scenario","args":{"text":"从图书馆到食堂的步行路线"}}""",
@@ -349,7 +352,53 @@ class AiActionParserTest {
 
         assertNotNull(plan)
         assertEquals(AiActionNames.ALL, plan!!.actions.map(AiActionCatalog::nameOf))
-        assertEquals(29, plan.actions.size)
+        assertEquals(32, plan.actions.size)
+    }
+
+    @Test
+    fun `social action argument aliases are accepted`() {
+        val raw = """{"reply":"ok","actions":[
+            {"name":"add_friend","args":{"user_code":"u000007"}},
+            {"name":"open_group_chat","args":{"group_name":"室友群"}},
+            {"name":"send_group_message","args":{"groupName":"室友群","message":"今晚吃什么"}}
+        ]}"""
+
+        val actions = AiActionParser.parsePlan(raw)!!.actions
+
+        assertEquals(
+            listOf(
+                AppAiAction.AddFriend("u000007"),
+                AppAiAction.OpenGroupChat("室友群"),
+                AppAiAction.SendGroupMessage("室友群", "今晚吃什么"),
+            ),
+            actions,
+        )
+    }
+
+    @Test
+    fun `invalid social action arguments reject the plan`() {
+        assertNull(AiActionParser.parsePlan("""{"reply":"x","actions":[{"name":"add_friend","args":{"query":"  "}}]}"""))
+        assertNull(AiActionParser.parsePlan("""{"reply":"x","actions":[{"name":"open_group_chat","args":{"group":""}}]}"""))
+        assertNull(AiActionParser.parsePlan("""{"reply":"x","actions":[{"name":"send_group_message","args":{"group":"室友群","text":" "}}]}"""))
+        assertNull(AiActionParser.parsePlan("""{"reply":"x","actions":[{"name":"send_group_message","args":{"group":"室友群"}}]}"""))
+    }
+
+    @Test
+    fun `parses optional long term memory from a reply`() {
+        val plan = AiActionParser.parsePlan(
+            """{"reply":"记住啦","memory":["用户喜欢喝奶茶","用户住在南京"],"actions":[]}""",
+        )
+
+        assertNotNull(plan)
+        assertEquals(listOf("用户喜欢喝奶茶", "用户住在南京"), plan!!.memories)
+        assertEquals(emptyList<AppAiAction>(), plan.actions)
+    }
+
+    @Test
+    fun `malformed memory never rejects the reply`() {
+        val plan = AiActionParser.parsePlan("""{"reply":"你好","memory":"不是数组"}""")
+
+        assertEquals(AiPlan("你好"), plan)
     }
 
     @Test

@@ -23,7 +23,10 @@ object LocalAiCommandParser {
         parseGenerateScenario(input)?.let { return it }
         parseRoute(input)?.let { return it }
         parsePoint(input)?.let { return it }
+        parseAddFriend(input)?.let { return it }
+        parseGroupMessage(input)?.let { return it }
         parseChatMessage(input)?.let { return it }
+        parseGroupTarget(input)?.let { return it }
         parseChatTarget(input)?.let { return it }
         parseNamed(input)?.let { return it }
         parseKeyword(input)?.let { return it }
@@ -124,6 +127,18 @@ object LocalAiCommandParser {
         """(?:给|向)\s*(.+?)\s*发(?:送)?(?:消息|私信)?\s*[:：]?\s*(.+)$""",
     )
 
+    private val SEND_GROUP = Regex(
+        """(?:给|向|在)\s*(.+?(?:群|群聊))\s*(?:里|中)?\s*发(?:送)?(?:条|个)?(?:消息)?\s*[:：]?\s*(.+)$""",
+    )
+
+    private fun parseGroupMessage(input: String): AiPlan? {
+        val match = SEND_GROUP.find(input.trim()) ?: return null
+        val group = match.groupValues[1].trim().trim('：', ':', '，', ',', ' ', '"', '“', '”', '「', '」', '《', '》')
+        val message = match.groupValues[2].trim()
+        if (group.isEmpty() || message.isEmpty()) return null
+        return single(AppAiAction.SendGroupMessage(group, message))
+    }
+
     private fun parseChatMessage(input: String): AiPlan? {
         val match = SEND_CHAT.find(input.trim()) ?: return null
         val nickname = match.groupValues[1].trim().trim('：', ':', '，', ',', ' ')
@@ -133,12 +148,34 @@ object LocalAiCommandParser {
     }
 
     private val CHAT_TARGET = Regex("""(?:和|跟|与)\s*([^\s，,。]+?)\s*的?\s*聊天""")
+    private val GROUP_TARGET = Regex("""(?:和|跟|与)\s*([^\s，,。]+?)\s*的?\s*群聊""")
+
+    private fun parseGroupTarget(input: String): AiPlan? {
+        val match = GROUP_TARGET.find(input) ?: return null
+        val group = match.groupValues[1].trim().trim('：', ':', '，', ',', ' ', '"', '“', '”', '「', '」', '《', '》')
+        if (group.isEmpty()) return null
+        return single(AppAiAction.OpenGroupChat(group))
+    }
 
     private fun parseChatTarget(input: String): AiPlan? {
         val match = CHAT_TARGET.find(input) ?: return null
         val nickname = match.groupValues[1].trim()
         if (nickname.isEmpty()) return null
         return single(AppAiAction.OpenChat(nickname))
+    }
+
+    private val ADD_FRIEND_TARGET = Regex("""(?:加|添加)\s*(.+?)\s*(?:为|做)?\s*(?:好友|朋友)$""")
+    private val ADD_FRIEND_SUFFIX = Regex("""(?:添加|加)\s*好友\s*[:：]?\s*(.+)$""")
+
+    private fun parseAddFriend(input: String): AiPlan? {
+        val text = input.trim()
+        val query = (ADD_FRIEND_TARGET.find(text)?.groupValues?.get(1)
+            ?: ADD_FRIEND_SUFFIX.find(text)?.groupValues?.get(1))
+            ?.trim()
+            ?.trim('：', ':', '，', ',', ' ', '"', '“', '”', '「', '」', '《', '》')
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        return single(AppAiAction.AddFriend(query))
     }
 
     private fun parseGenerateScenario(input: String): AiPlan? {
@@ -275,6 +312,9 @@ object LocalAiCommandParser {
         AppAiAction.Diagnose -> "好的，正在诊断模拟环境。"
         is AppAiAction.OpenChat -> "好的，已打开聊天。"
         is AppAiAction.SendChatMessage -> "好的，消息已发送给 ${action.nickname}。"
+        is AppAiAction.AddFriend -> "好的，正在添加好友「${action.query}」。"
+        is AppAiAction.OpenGroupChat -> "好的，正在打开群聊「${action.group}」。"
+        is AppAiAction.SendGroupMessage -> "好的，消息已发送到群聊「${action.group}」。"
         AppAiAction.OpenAdmin -> "好的，已打开管理后台。"
         AppAiAction.Logout -> "好的，已退出登录。"
         is AppAiAction.GenerateScenario -> "好的，正在为你生成场景。"

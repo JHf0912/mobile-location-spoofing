@@ -1,10 +1,5 @@
 package com.snake.mobilespoofing.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.core.model.SessionState
@@ -22,10 +18,8 @@ import com.snake.mobilespoofing.degradedReasonRes
 import com.snake.mobilespoofing.errorReasonRes
 import com.snake.mobilespoofing.ui.MainUiState
 import com.snake.mobilespoofing.ui.SimulationMode
-import com.snake.mobilespoofing.ui.formatPoint
 import com.snake.mobilespoofing.ui.label
 import com.snake.mobilespoofing.ui.rememberElapsedLabel
-import com.snake.mobilespoofing.ui.rememberMotionEnabled
 import com.snake.mobilespoofing.ui.theme.appColors
 
 @Composable
@@ -47,8 +41,13 @@ fun StatusHero(
         is SessionState.Error,
         -> null
     } ?: state.selectedPoint
-    val coordinates = point?.let { formatPoint(it.latitude, it.longitude) }
-        ?: stringResource(R.string.value_dash)
+    val placeLabel = state.selectedPointLabel?.trim()?.takeIf { it.isNotEmpty() }
+    val placeAddress = state.selectedPointAddress?.trim()?.takeIf { it.isNotEmpty() }
+    val primaryText = placeLabel ?: if (point != null) {
+        stringResource(R.string.status_location_selected)
+    } else {
+        stringResource(R.string.value_dash)
+    }
 
     val titleRes = when (session) {
         SessionState.Idle -> if (state.selectedPoint != null) {
@@ -120,35 +119,28 @@ fun StatusHero(
         )
         Spacer(Modifier.height(6.dp))
 
-        // A place picked from search keeps its human name/address above the raw coordinates, so
-        // the user recognises 「碧桂园·凤凰城」 instead of parsing lat/lng.
-        state.selectedPointLabel?.let { label ->
+        // Show the human place name instead of raw WGS84 coordinates. A map tap without a search
+        // hit has no name yet, so it gets an honest generic label rather than a number dump.
+        Text(
+            text = primaryText,
+            style = if (placeLabel != null) {
+                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
+            } else {
+                MaterialTheme.typography.headlineMedium
+            },
+            color = if (point != null) colors.ink else colors.muted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (placeAddress != null && placeAddress != placeLabel) {
+            Spacer(Modifier.height(4.dp))
             Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.ink,
+                text = placeAddress,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            state.selectedPointAddress?.let { address ->
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = address,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-
-        if (rememberMotionEnabled()) {
-            AnimatedContent(
-                targetState = coordinates,
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                label = "coordinates",
-            ) { value ->
-                CoordinateText(value = value, hasPoint = point != null)
-            }
-        } else {
-            CoordinateText(value = coordinates, hasPoint = point != null)
         }
 
         Spacer(Modifier.height(6.dp))
@@ -166,18 +158,4 @@ fun StatusHero(
             )
         }
     }
-}
-
-@Composable
-private fun CoordinateText(value: String, hasPoint: Boolean) {
-    val colors = MaterialTheme.appColors
-    Text(
-        text = value,
-        style = if (hasPoint) {
-            MaterialTheme.typography.displaySmall
-        } else {
-            MaterialTheme.typography.headlineMedium
-        },
-        color = if (hasPoint) colors.ink else colors.muted,
-    )
 }

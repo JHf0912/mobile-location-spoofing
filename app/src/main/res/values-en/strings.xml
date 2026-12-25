@@ -11,6 +11,7 @@
     <string name="status_error">Error</string>
     <string name="status_ready">Ready</string>
     <string name="status_not_started">Not started</string>
+    <string name="status_location_selected">Location picked on map</string>
     <string name="status_mode_static">Static</string>
     <string name="status_mode_route">Route</string>
     <string name="status_elapsed">Running %1$s</string>
@@ -20,8 +21,8 @@
 
     <!-- Sections -->
     <string name="section_location">Location</string>
-    <string name="section_location_hint_static">Tap the map to set a mock coordinate</string>
-    <string name="section_location_hint_route">Tap the map to add waypoints in order</string>
+    <string name="section_location_hint_static">Search for a place or tap the map to choose a mock location</string>
+    <string name="section_location_hint_route">Search for a place or tap the map to add waypoints in order</string>
     <string name="section_route">Route</string>
     <string name="section_setup">Setup</string>
     <string name="section_setup_hint">Complete these in order</string>
@@ -295,7 +296,7 @@
     <string name="chat_scenario_generator">Scenario</string>
     <string name="chat_welcome_badge">AI</string>
     <string name="chat_welcome_title">Hi, I am your AI assistant</string>
-    <string name="chat_welcome_subtitle">Ask me anything about mock location, or let me generate a location scenario for you.</string>
+    <string name="chat_welcome_subtitle">Ask me anything about mock location, let me generate a location scenario, or tell me what to remember about you.</string>
     <string name="chat_quick_prompts">Try asking</string>
     <string name="chat_chip_route">Plan a walking route from 32.4698,119.9402 to 32.4705,119.9415</string>
     <string name="chat_chip_not_working">Why is mock location not working?</string>
@@ -309,6 +310,11 @@
     <string name="chat_no_llm_reply">No LLM API key is configured, so AI chat is unavailable. Try Scenario for the offline parser, or describe coordinates directly, e.g. point 32.4698,119.9402, walking.</string>
     <string name="chat_scenario_failed">Could not generate a scenario. Try rephrasing your request.</string>
     <string name="chat_history_title">Chat history</string>
+    <string name="chat_memory">Memory</string>
+    <string name="chat_memory_title">AI long-term memory</string>
+    <string name="chat_memory_subtitle">Stored on this device and sent to the AI service in each chat to help it understand you better.</string>
+    <string name="chat_memory_empty">Nothing remembered yet. Tell me your name, city, school, or preferences in a chat and I will remember them.</string>
+    <string name="chat_memory_clear">Clear memory</string>
     <string name="chat_history_empty">No conversations yet</string>
     <string name="chat_untitled">Untitled conversation</string>
     <string name="chat_delete">Delete conversation</string>
@@ -652,6 +658,9 @@
     <string name="place_search_no_result">No place found. Try another keyword.</string>
     <string name="place_search_error">Search failed. Check your connection and try again.</string>
     <string name="place_search_retry">Retry</string>
+    <string name="place_search_favorite_add">Favorite</string>
+    <string name="place_search_favorite_remove">Remove favorite</string>
+    <string name="place_search_favorite_removed">Removed from favorites</string>
 
     <!-- v0.1.8 voice / video / remark / notifications -->
     <string name="social_media_too_large">File is over %1$dMB and cannot be sent</string>

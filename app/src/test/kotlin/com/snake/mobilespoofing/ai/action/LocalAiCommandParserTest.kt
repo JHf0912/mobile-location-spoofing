@@ -124,6 +124,17 @@ class LocalAiCommandParserTest {
     }
 
     @Test
+    fun `social commands add friends and use group chats`() {
+        assertEquals(listOf<AppAiAction>(AppAiAction.AddFriend("小明")), actions("加小明为好友"))
+        assertEquals(listOf<AppAiAction>(AppAiAction.AddFriend("小明")), actions("添加好友 小明"))
+        assertEquals(
+            listOf<AppAiAction>(AppAiAction.SendGroupMessage("室友群", "今晚吃什么")),
+            actions("给室友群发消息：今晚吃什么"),
+        )
+        assertEquals(listOf<AppAiAction>(AppAiAction.OpenGroupChat("室友群")), actions("和室友群群聊"))
+    }
+
+    @Test
     fun `generate scenario keeps the description text`() {
         assertEquals(
             listOf<AppAiAction>(AppAiAction.GenerateScenario("从图书馆到食堂的步行路线")),

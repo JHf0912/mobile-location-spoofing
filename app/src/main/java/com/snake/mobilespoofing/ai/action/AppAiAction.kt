@@ -87,6 +87,15 @@ sealed interface AppAiAction {
 
     data class SendChatMessage(val nickname: String, val text: String) : AppAiAction
 
+    /** Send a friend request. [query] is a nickname, public user code or numeric user id. */
+    data class AddFriend(val query: String) : AppAiAction
+
+    /** Open a group chat by its group name. */
+    data class OpenGroupChat(val group: String) : AppAiAction
+
+    /** Send a text message to a group chat, addressed by its group name. */
+    data class SendGroupMessage(val group: String, val text: String) : AppAiAction
+
     data object OpenAdmin : AppAiAction
 
     data object Logout : AppAiAction

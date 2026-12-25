@@ -20,6 +20,7 @@ object AiActionValidator {
     const val MAX_TEXT_LENGTH = 500
     const val MAX_NAME_LENGTH = 40
     const val MAX_NICKNAME_LENGTH = 40
+    const val MAX_GROUP_NAME_LENGTH = 40
 
     fun isValid(action: AppAiAction): Boolean = validate(action).isEmpty()
 
@@ -135,6 +136,28 @@ object AiActionValidator {
                 if (action.nickname.isBlank()) errors += "昵称不能为空"
                 if (action.nickname.length > MAX_NICKNAME_LENGTH) {
                     errors += "昵称不能超过 $MAX_NICKNAME_LENGTH 个字符"
+                }
+                checkText("消息内容", action.text)
+            }
+
+            is AppAiAction.AddFriend -> {
+                if (action.query.isBlank()) errors += "好友昵称或用户 ID 不能为空"
+                if (action.query.length > MAX_NICKNAME_LENGTH) {
+                    errors += "好友昵称或用户 ID 不能超过 $MAX_NICKNAME_LENGTH 个字符"
+                }
+            }
+
+            is AppAiAction.OpenGroupChat -> {
+                if (action.group.isBlank()) errors += "群聊名称不能为空"
+                if (action.group.length > MAX_GROUP_NAME_LENGTH) {
+                    errors += "群聊名称不能超过 $MAX_GROUP_NAME_LENGTH 个字符"
+                }
+            }
+
+            is AppAiAction.SendGroupMessage -> {
+                if (action.group.isBlank()) errors += "群聊名称不能为空"
+                if (action.group.length > MAX_GROUP_NAME_LENGTH) {
+                    errors += "群聊名称不能超过 $MAX_GROUP_NAME_LENGTH 个字符"
                 }
                 checkText("消息内容", action.text)
             }
