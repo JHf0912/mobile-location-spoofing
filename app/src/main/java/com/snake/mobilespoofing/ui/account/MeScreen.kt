@@ -34,16 +34,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.snake.mobilespoofing.BuildConfig
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.account.AuthUser
+import com.snake.mobilespoofing.service.MessageDeliverySettings
 import com.snake.mobilespoofing.ui.UpdateUiState
 import com.snake.mobilespoofing.ui.components.BoundaryNote
 import com.snake.mobilespoofing.ui.social.SocialAvatar
@@ -65,9 +69,9 @@ import com.snake.mobilespoofing.ui.theme.appColors
  * 「我的」 account tab.
  *
  * Not logged in: avatar placeholder + 登录 / 注册 buttons. Logged in: avatar initial with a
- * small online/offline dot (from GET /health), nickname and user id. Then 我的数据 (scenario +
- * run-record counts) and the 管理入口 / 设置 / 关于 / 退出登录 rows. The old standalone
- * 服务器连接状态 card is gone; its status now lives on the avatar dot and in 设置.
+ * small online/offline dot (from GET /health), nickname and user id, then the 管理入口 / 设置 /
+ * 关于 / 退出登录 rows. The old standalone 服务器连接状态 card is gone; its status now lives on
+ * the avatar dot and in 设置. The old 我的数据 card (scenario + run-record counts) is also gone.
  *
  * The live server has no profile-edit or password-change endpoint, so those rows are gone.
  */
@@ -121,9 +125,6 @@ fun MeScreen(
                     onRegister = onRegister,
                     onRefreshHealth = onRefreshHealth,
                 )
-            }
-            item(key = "account-stats") {
-                AccountStats(scenarioCount = scenarioCount, runRecordCount = runRecordCount)
             }
             item(key = "account-menu") {
                 AccountMenuCard(
@@ -390,49 +391,6 @@ private fun AccountProfileRow(
 }
 
 @Composable
-private fun AccountStats(scenarioCount: Int, runRecordCount: Int) {
-    val colors = MaterialTheme.appColors
-    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-        Text(
-            text = stringResource(R.string.account_data_section),
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.muted,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-            AccountStatCard(
-                modifier = Modifier.weight(1f),
-                value = scenarioCount.toString(),
-                label = stringResource(R.string.account_stat_scenarios),
-            )
-            AccountStatCard(
-                modifier = Modifier.weight(1f),
-                value = runRecordCount.toString(),
-                label = stringResource(R.string.account_stat_records),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AccountStatCard(modifier: Modifier, value: String, label: String) {
-    val colors = MaterialTheme.appColors
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(AppRadius.control),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.hairline),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(AppSpacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(text = value, style = MaterialTheme.typography.headlineSmall, color = colors.ink)
-            Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.muted)
-        }
-    }
-}
-
-@Composable
 private fun AccountMenuCard(
     onOpenAdmin: () -> Unit,
     onOpenEditProfile: () -> Unit,
@@ -538,6 +496,10 @@ private fun AccountSettingsDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.appColors
+    val context = LocalContext.current
+    var highReliability by remember {
+        mutableStateOf(MessageDeliverySettings.isHighReliabilityEnabled(context))
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.account_settings_title)) },
@@ -555,6 +517,29 @@ private fun AccountSettingsDialog(
                 )
                 TextButton(onClick = onRefreshHealth, enabled = !state.serverChecking) {
                     Text(stringResource(R.string.account_server_recheck))
+                }
+                HorizontalDivider(color = colors.hairline)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.delivery_high_reliability_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.ink,
+                        )
+                        Text(
+                            text = stringResource(R.string.delivery_high_reliability_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted,
+                        )
+                    }
+                    Spacer(Modifier.width(AppSpacing.md))
+                    Switch(
+                        checked = highReliability,
+                        onCheckedChange = { enabled ->
+                            highReliability = enabled
+                            MessageDeliverySettings.setEnabled(context, enabled)
+                        },
+                    )
                 }
             }
         },

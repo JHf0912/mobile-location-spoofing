@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>小位 — AI 定位与聊天助手</title>
-  <meta name="description" content="小位是你的 AI 定位与聊天助手：一句话搜索地点、设置模拟位置、加好友、发消息，还能记住你的偏好。">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="小位是你的 AI 定位与聊天助手：AI 助手、定位、消息、记忆，一个 App 四种能力。说一声，就到位。">
+  <meta name="theme-color" content="#151B1F">
   <meta property="og:title" content="小位 — AI 定位与聊天助手">
   <meta property="og:description" content="说一声，就到位。">
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -22,109 +22,212 @@
         <span>小位</span>
       </a>
       <nav class="nav-links" aria-label="主导航">
-        <a href="#features">功能</a>
-        <a href="#workflow">工作流</a>
+        <a href="#capabilities">四种能力</a>
+        <a href="#say">你可以这样说</a>
+        <a href="#workflow">怎么工作</a>
         <a href="/download">下载</a>
         <a href="#changelog">更新日志</a>
       </nav>
-      <a class="btn btn-small" href="/download">获取 App</a>
+      <a class="btn btn-small" href="/download">获取小位</a>
     </div>
   </header>
 
   <main id="main">
-    <section class="hero">
+    <section class="hero hero-home">
       <div class="hero-inner container">
         <div class="hero-copy" data-reveal-group>
-          <p class="eyebrow reveal">XIAOWEI · AI 定位与聊天助手</p>
+          <p class="eyebrow reveal"><span class="eyebrow-star" aria-hidden="true">✦</span> 小位 · AI 定位与聊天助手</p>
           <h1>
             <span class="reveal">说一声，</span>
             <span class="reveal">就到位。</span>
           </h1>
-          <p class="lead reveal">能听懂你说话的小助手：帮你找地点、设位置，也能加好友、发消息，还会慢慢记住你的偏好。</p>
+          <p class="lead reveal">小位是你的 AI 定位与聊天助手：一句话找地点、设位置，也能加好友、发消息；支持文字和语音输入，还会慢慢记住你的偏好。</p>
           <div class="hero-actions reveal">
-            <a class="btn" href="/download">下载安装包</a>
-            <a class="btn btn-secondary" href="#features">看看功能介绍</a>
+            <a class="btn btn-accent" href="/download">下载安装包</a>
+            <a class="btn btn-outline-light" href="#capabilities">看看四种能力</a>
           </div>
           <ul class="hero-meta reveal">
             <li>Android 8.0+</li>
-            <li>最新 <span data-latest-version>v0.3.0</span></li>
+            <li>版本 <span data-latest-version>v0.2.3</span></li>
             <li>免费 · 无广告</li>
           </ul>
         </div>
 
-        <div class="hero-visual reveal" role="img" aria-label="小位界面预览：地图上的定位点、地址与语音输入框">
-          <div class="phone-glow" aria-hidden="true"></div>
-          <div class="phone">
-            <div class="phone-notch"></div>
-            <div class="phone-screen">
-              <div class="phone-status"><span>9:41</span><span>●●● ▲ 100%</span></div>
-              <div class="phone-title"><span>小位</span><span class="phone-badge">模拟中</span></div>
-              <div class="map-mock" aria-hidden="true">
-                <span class="map-route"></span>
-                <span class="map-pin"></span>
-              </div>
-              <div class="coord-card">
-                <div class="coord-name">南京大学（鼓楼校区）</div>
-                <div class="coord-address">江苏省南京市鼓楼区汉口路 22 号</div>
-              </div>
-              <div class="phone-composer"><span>＋</span><span>📷</span><strong>按住 说话</strong><span>⌨</span><span>➤</span></div>
+        <div class="hero-collage reveal" role="group" aria-label="小位的三个产品瞬间：AI 对话、地点卡与群聊消息">
+          <span class="collage-star collage-star-one" aria-hidden="true">✦</span>
+          <span class="collage-star collage-star-two" aria-hidden="true">✦</span>
+
+          <article class="moment moment-chat">
+            <div class="moment-head">
+              <span class="moment-tag"><span class="moment-dot" aria-hidden="true"></span>AI 对话</span>
+              <span class="moment-sub">小位 · 随时在线</span>
             </div>
-          </div>
-          <div class="float-card fc-1"><span class="fc-dot" aria-hidden="true"></span><strong>已连接服务器</strong><small>mobile.uhbijn.icu</small></div>
-          <div class="float-card fc-2"><strong>小位</strong><small>“带我去南京大学，<br>到了告诉我。”</small></div>
+            <div class="bubbles">
+              <p class="bubble bubble-user">“带我去南京大学，到了告诉我。”</p>
+              <div class="bubble bubble-ai">
+                <span class="bubble-avatar" aria-hidden="true">位</span>
+                <span>已找到「南京大学（鼓楼校区）」。要现在开始模拟吗？</span>
+              </div>
+            </div>
+            <div class="moment-actions" aria-hidden="true">
+              <span class="chip chip-accent">开始模拟</span>
+              <span class="chip">换个地点</span>
+            </div>
+          </article>
+
+          <article class="moment moment-place">
+            <div class="moment-head">
+              <span class="moment-tag">地点卡</span>
+              <span class="heart" role="img" aria-label="已收藏">
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6S4.6 16 4.6 10.3A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.4 2.7C19.4 16 12 20.6 12 20.6Z"/></svg>
+              </span>
+            </div>
+            <div class="place-map" aria-hidden="true"><span class="place-map-pin"></span></div>
+            <h3 class="place-name">南京大学（鼓楼校区）</h3>
+            <p class="place-address">江苏省南京市鼓楼区汉口路 22 号</p>
+            <div class="place-foot"><span>已收藏</span><span>距你 1.2 km</span></div>
+          </article>
+
+          <article class="moment moment-group">
+            <div class="moment-head">
+              <span class="moment-tag">群聊消息</span>
+              <span class="moment-sub">室友群 · 4 人</span>
+            </div>
+            <div class="group-list">
+              <div class="group-row">
+                <span class="avatar avatar-a" aria-hidden="true">林</span>
+                <p class="group-bubble">今晚 7 点，老地方见？</p>
+              </div>
+              <div class="group-row group-row-me">
+                <p class="group-bubble group-bubble-me">好，我把位置发群里。</p>
+                <span class="avatar avatar-b" aria-hidden="true">我</span>
+              </div>
+              <div class="group-row">
+                <span class="avatar avatar-c" aria-hidden="true">周</span>
+                <p class="group-bubble">收到！</p>
+              </div>
+            </div>
+            <p class="moment-foot">小位已发送 · 室友群</p>
+          </article>
         </div>
       </div>
     </section>
 
-    <section class="section" id="features">
+    <section class="section" id="capabilities">
       <div class="container">
         <div class="section-head" data-reveal-group>
-          <p class="eyebrow reveal">WHAT XIAOWEI CAN DO</p>
-          <h2 class="reveal">能听懂，<br>也能办到位。</h2>
-          <p class="lead reveal">从搜索地点、设置位置，到加好友、发消息，都可以直接说。</p>
+          <p class="eyebrow reveal">ONE APP · FOUR CAPABILITIES</p>
+          <h2 class="reveal">一个 App，<br>四种能力。</h2>
+          <p class="lead reveal">AI 助手、定位、消息、记忆，都住在同一个小位里。说一句话，就能串起来。</p>
         </div>
-        <div class="card-grid" data-reveal-group>
-          <article class="feature reveal">
-            <div class="feature-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 21s7-5.7 7-12a7 7 0 1 0-14 0c0 6.3 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/></svg></div>
-            <h3>搜索地点</h3>
-            <p>搜索小区、校区、楼宇和店铺，选中即显示地点名与地址；爱心一键收藏常用地点。</p>
+
+        <div class="cap-grid" data-reveal-group>
+          <article class="cap cap-ai reveal">
+            <div class="cap-head">
+              <span class="cap-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></svg></span>
+              <span class="cap-label">01 · AI 助手</span>
+            </div>
+            <h3>有事，直接问小位。</h3>
+            <p>聊天、问答、查资料；也能一句话帮你找地点、设位置、加好友、发消息。文字和语音输入都行，还支持照片和文件。</p>
+            <ul class="cap-tags">
+              <li>AI 问答</li>
+              <li>一句话设点</li>
+              <li>语音输入</li>
+              <li>照片 · 文件</li>
+            </ul>
+            <p class="cap-demo" aria-hidden="true">“带我去南京大学” <span>→</span> 已找到地点，确认后开始模拟</p>
           </article>
-          <article class="feature reveal">
-            <div class="feature-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h4a3 3 0 0 0 3-3v-4a3 3 0 0 1 3-3h2"/></svg></div>
-            <h3>模拟定位</h3>
-            <p>单点、路线、多途经点、倍速与到点停留；地图选点或一句话让 AI 设置。</p>
+
+          <article class="cap cap-locate reveal">
+            <div class="cap-head">
+              <span class="cap-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-5.7 7-12a7 7 0 1 0-14 0c0 6.3 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/></svg></span>
+              <span class="cap-label">02 · 定位</span>
+            </div>
+            <h3>想在哪，就在哪。</h3>
+            <p>单点、路线、多途经点；倍速、到点停留、循环或往返。地图上选点，或者一句话让 AI 设好。</p>
+            <ul class="cap-tags">
+              <li>单点模拟</li>
+              <li>路线模拟</li>
+              <li>多途经点</li>
+              <li>倍速 · 到点停留</li>
+            </ul>
           </article>
-          <article class="feature reveal">
-            <div class="feature-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></svg></div>
-            <h3>小位 AI 助手</h3>
-            <p>一句话设点、加好友、发私聊或群聊消息；支持语音、照片和文件，还能记住你的偏好。</p>
+
+          <article class="cap cap-message reveal">
+            <div class="cap-head">
+              <span class="cap-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/></svg></span>
+              <span class="cap-label">03 · 消息</span>
+            </div>
+            <h3>好友和群，都能聊。</h3>
+            <p>按昵称或用户 ID 加好友；私聊、群聊都支持，文字、语音、图片、视频都能发。</p>
+            <ul class="cap-tags">
+              <li>加好友</li>
+              <li>私聊</li>
+              <li>群聊</li>
+              <li>语音 · 图片 · 视频</li>
+            </ul>
           </article>
-          <article class="feature reveal">
-            <div class="feature-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></div>
-            <h3>高德地点搜索</h3>
-            <p>小区、校区、楼宇、店铺，带真实地址与距离；收藏夹按分组整理。</p>
-          </article>
-          <article class="feature reveal">
-            <div class="feature-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></svg></div>
-            <h3>场景库与记忆</h3>
-            <p>把常用点位、路线保存为场景；小位也会记住你的称呼、城市和喜好。</p>
-          </article>
-          <article class="feature reveal">
-            <div class="feature-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/></svg></div>
-            <h3>消息与群聊</h3>
-            <p>按昵称或用户 ID 加好友；私聊、群聊，文字、语音、图片、视频都能发。</p>
-          </article>
-          <article class="feature reveal">
-            <div class="feature-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg></div>
-            <h3>应用内更新</h3>
-            <p>新版本在 App 内下载并唤起系统安装器，进度可见、随时取消。</p>
-          </article>
-          <article class="feature reveal">
-            <div class="feature-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
-            <h3>边界清晰</h3>
-            <p>不隐藏 Android 的 mock 标记，不做 root / Xposed / 反检测，只用于合法授权的测试与个人研究。</p>
+
+          <article class="cap cap-memory reveal">
+            <div class="cap-head">
+              <span class="cap-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></svg></span>
+              <span class="cap-label">04 · 记忆</span>
+            </div>
+            <h3>越用，越懂你。</h3>
+            <p>你的称呼、城市和喜好，小位会记在本机。随时可以查看、编辑或清空，不上传服务器。</p>
+            <ul class="cap-tags">
+              <li>本地保存</li>
+              <li>可查看</li>
+              <li>可编辑</li>
+              <li>可清空</li>
+            </ul>
           </article>
         </div>
+      </div>
+    </section>
+
+    <section class="section section-soft" id="say">
+      <div class="container">
+        <div class="section-head center" data-reveal-group>
+          <p class="eyebrow reveal">TRY SAYING</p>
+          <h2 class="reveal">你可以这样说。</h2>
+          <p class="lead reveal">像跟朋友说话一样告诉小位。在小位 App 的「小位」Tab 里，这些话都可以直接说。</p>
+        </div>
+
+        <div class="say-grid" data-reveal-group>
+          <article class="say-card reveal">
+            <div class="say-top"><span class="say-tag">AI 助手 · 定位</span><span class="say-index">01</span></div>
+            <blockquote class="say-quote">“带我去南京大学。”</blockquote>
+            <p class="say-note">找地点、选地址，一句话设好模拟位置。</p>
+          </article>
+          <article class="say-card reveal">
+            <div class="say-top"><span class="say-tag">定位</span><span class="say-index">02</span></div>
+            <blockquote class="say-quote">“换成步行，到了终点就停。”</blockquote>
+            <p class="say-note">倍速、到点停留、循环或往返，都能一句话改。</p>
+          </article>
+          <article class="say-card reveal">
+            <div class="say-top"><span class="say-tag">定位 · 收藏</span><span class="say-index">03</span></div>
+            <blockquote class="say-quote">“把南京大学（鼓楼校区）收藏起来。”</blockquote>
+            <p class="say-note">常用地点收进爱心收藏，下次点一下就能用。</p>
+          </article>
+          <article class="say-card reveal">
+            <div class="say-top"><span class="say-tag">消息 · 群聊</span><span class="say-index">04</span></div>
+            <blockquote class="say-quote">“给室友群发消息：今晚 7 点见。”</blockquote>
+            <p class="say-note">按群名找到群聊，替你发送这句文字消息。</p>
+          </article>
+          <article class="say-card reveal">
+            <div class="say-top"><span class="say-tag">消息 · 好友</span><span class="say-index">05</span></div>
+            <blockquote class="say-quote">“加一下小林，他的昵称叫小林。”</blockquote>
+            <p class="say-note">发送好友申请；对方通过后就能私聊。</p>
+          </article>
+          <article class="say-card reveal">
+            <div class="say-top"><span class="say-tag">记忆</span><span class="say-index">06</span></div>
+            <blockquote class="say-quote">“以后叫我阿伟，我常住在杭州。”</blockquote>
+            <p class="say-note">小位会记住你的称呼、城市和偏好，只保存在本机。</p>
+          </article>
+        </div>
+
+        <p class="say-foot reveal">也可以用语音输入：在「小位」Tab 底部按住说话。<a class="kicker-link" href="/download">下载小位 →</a></p>
       </div>
     </section>
 
@@ -132,24 +235,51 @@
       <div class="container">
         <div class="section-head" data-reveal-group>
           <p class="eyebrow reveal">HOW IT WORKS</p>
-          <h2 class="reveal">从一句话，<br>到「到位」。</h2>
+          <h2 class="reveal">小位怎么工作？</h2>
+          <p class="lead reveal">三步，从开口到就位。</p>
         </div>
         <div class="steps" data-reveal-group>
           <div class="step reveal">
             <span class="step-number">01</span>
-            <h3>告诉小位</h3>
-            <p>「带我去南京大学」「给室友群发消息」——直接说，或者搜索地点。</p>
+            <h3>找到小位</h3>
+            <p>打开小位 App，进入底部的「小位」Tab。聊天、提问，或者直接说要做什么。</p>
           </div>
           <div class="step reveal">
             <span class="step-number">02</span>
-            <h3>确认一下</h3>
-            <p>地点名、地址和要做的动作清楚展示，选好后还可以用爱心收藏。</p>
+            <h3>说一句</h3>
+            <p>“带我去南京大学”“给室友群发消息”……打字或语音输入都行。小位会给出方案，并等你确认。</p>
           </div>
           <div class="step reveal">
             <span class="step-number">03</span>
             <h3>就到位</h3>
-            <p>一键开始模拟，或用小位加好友、发消息；偏好会被记在本地记忆里。</p>
+            <p>确认后，小位替你设好位置、发出消息，把偏好记进本地记忆。</p>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="boundary">
+      <div class="container">
+        <div class="boundary-card" data-reveal-group>
+          <div class="boundary-copy">
+            <p class="eyebrow reveal">BOUNDARIES</p>
+            <h2 class="reveal">边界清晰，<br>才用得安心。</h2>
+            <p class="lead reveal">小位是面向开发者的 mock location 测试工具，只做 Android 系统允许的模拟定位。</p>
+          </div>
+          <ul class="boundary-list">
+            <li class="boundary-item reveal">
+              <span class="boundary-mark" aria-hidden="true">✓</span>
+              <div><strong>不隐藏 mock 标记</strong><p>Android 的模拟位置标记会照常显示。</p></div>
+            </li>
+            <li class="boundary-item reveal">
+              <span class="boundary-mark" aria-hidden="true">✓</span>
+              <div><strong>不做 root / Xposed / 反检测</strong><p>不越狱、不注入、不绕过系统检测。</p></div>
+            </li>
+            <li class="boundary-item reveal">
+              <span class="boundary-mark" aria-hidden="true">✓</span>
+              <div><strong>仅用于合法授权的测试与个人研究</strong><p>请遵守当地法律法规和平台规则。</p></div>
+            </li>
+          </ul>
         </div>
       </div>
     </section>
@@ -161,8 +291,8 @@
           <h2 class="reveal">最近更新</h2>
           <ul class="release-list">
             <li class="release reveal">
-              <div class="release-version">v0.3.0<span class="current-pill">最新</span><span class="release-date">2026-12-25</span></div>
-              <p>品牌焕新为「小位」：新图标、新 Tab 文案，AI 助手正式成为统一入口。</p>
+              <div class="release-version">v0.2.3<span class="pill pill-candidate">候选</span><span class="release-date">2026-12-25</span></div>
+              <p>用户反馈批处理：AI 历史对话一键清空；AI 记忆独立成页、可编辑，仅保存在本机；收藏区更清爽，消息通知更可靠。</p>
             </li>
             <li class="release reveal">
               <div class="release-version">v0.2.2<span class="release-date">2026-12-25</span></div>
@@ -173,7 +303,7 @@
               <p>消息通知可靠性修复：60 秒循环闹钟与开机恢复，通知显示发送者和内容预览。</p>
             </li>
           </ul>
-          <p style="margin:22px 0 0"><a class="kicker-link" href="/download#changelog">查看完整下载页 →</a></p>
+          <p class="release-foot"><span>v0.2.3 为候选版本，尚未发布。</span><a class="kicker-link" href="/download#changelog">查看完整更新记录 →</a></p>
         </div>
       </div>
     </section>
@@ -181,20 +311,24 @@
     <section class="cta">
       <div class="container" data-reveal-group>
         <p class="eyebrow reveal">GET STARTED</p>
-        <h2 class="reveal">现在，把下一段路<br>交给小位。</h2>
+        <h2 class="reveal">现在，把下一句话<br>交给小位。</h2>
         <p class="lead reveal">下载 Android 安装包，和小位打个招呼。</p>
-        <a class="btn reveal" href="/download">下载安装包</a>
+        <a class="btn btn-accent reveal" href="/download">下载安装包</a>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="/assets/favicon.svg" alt="" width="22" height="22">
+        <span>小位 · AI 定位与聊天助手</span>
+      </div>
       <div>© 2026 小位 · 仅用于合法授权的测试用途</div>
       <div class="footer-links">
+        <a href="#capabilities">四种能力</a>
+        <a href="#say">你可以这样说</a>
         <a href="/download">下载</a>
-        <a href="#features">功能</a>
-        <a href="#changelog">更新日志</a>
       </div>
     </div>
   </footer>

@@ -88,6 +88,9 @@ object MessageNotificationScheduler {
             )
         }
         scheduleNext(context, delayMs = 1_000L)
+        // High-reliability mode (opt-in) additionally runs the in-process foreground service; the
+        // alarms above stay as the safety net when that service is off or cannot start.
+        MessageSyncService.start(context)
     }
 
     fun stop(context: Context) {
@@ -95,6 +98,7 @@ object MessageNotificationScheduler {
         runCatching { am?.cancel(pendingIntent(context, ALARM_REQUEST_CODE)) }
         runCatching { am?.cancel(pendingIntent(context, REPEAT_REQUEST_CODE)) }
         runCatching { NotificationManagerCompat.from(context).cancel(MESSAGES_NOTIFICATION_ID) }
+        MessageSyncService.stop(context)
     }
 
     /** Sign-out: stop alarms and forget all accounts' unread baselines. */

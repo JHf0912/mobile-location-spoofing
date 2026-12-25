@@ -16,6 +16,8 @@
         tools:ignore="MockLocation,ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Opt-in high-reliability message channel (Android 14+ requires this for remoteMessaging). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Alarm-driven inbox polling: no foreground service, so no permanent notification. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -119,6 +121,14 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- Opt-in high-reliability message channel: foreground service + persistent notification,
+             only while the user has enabled 高可靠消息 in 我的 → 设置 (default off). -->
+        <service
+            android:name=".service.MessageSyncService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
 
         <!-- Alarm-driven inbox poll: no foreground service and no permanent notification. -->
         <receiver

@@ -99,8 +99,6 @@
 
     <!-- Favorites -->
     <string name="favorites_empty">No favorites yet — pick a point and save it</string>
-    <string name="favorite_name_hint">Favorite name</string>
-    <string name="favorite_save">Save</string>
     <string name="favorite_delete">Delete favorite</string>
     <string name="favorite_unnamed">Unnamed favorite</string>
 
@@ -311,10 +309,6 @@
     <string name="chat_scenario_failed">Could not generate a scenario. Try rephrasing your request.</string>
     <string name="chat_history_title">Chat history</string>
     <string name="chat_memory">Memory</string>
-    <string name="chat_memory_title">AI long-term memory</string>
-    <string name="chat_memory_subtitle">Stored on this device and sent to the AI service in each chat to help it understand you better.</string>
-    <string name="chat_memory_empty">Nothing remembered yet. Tell me your name, city, school, or preferences in a chat and I will remember them.</string>
-    <string name="chat_memory_clear">Clear memory</string>
     <string name="chat_history_empty">No conversations yet</string>
     <string name="chat_untitled">Untitled conversation</string>
     <string name="chat_delete">Delete conversation</string>
@@ -381,9 +375,6 @@
     <string name="account_error_username_taken">That username is already taken</string>
     <string name="account_error_unauthorized">Session expired. Please sign in again.</string>
     <string name="account_checking_session">Checking sign-in status…</string>
-    <string name="account_data_section">My data</string>
-    <string name="account_stat_scenarios">Scenarios</string>
-    <string name="account_stat_records">Run records</string>
     <string name="account_server_status">Server connection</string>
     <string name="account_server_connected">Connected · %1$s</string>
     <string name="account_server_disconnected">Not connected · %1$s</string>
@@ -576,10 +567,6 @@
     <string name="msg_route_import_read_failed">Could not read the route file</string>
     <string name="msg_route_exported">Exported “%1$s”</string>
     <string name="msg_route_export_failed">Could not export the route</string>
-    <string name="favorite_group_hint">Group (optional)</string>
-    <string name="favorite_group_all">All</string>
-    <string name="favorite_search_hint">Search favorites</string>
-    <string name="favorite_search_empty">No favorites match</string>
     <string name="geo_search_open">Search place</string>
     <string name="geo_search_title">Search place</string>
     <string name="geo_search_hint">Province, city or country name</string>

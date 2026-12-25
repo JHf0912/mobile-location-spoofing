@@ -1,0 +1,24 @@
+<resources>
+    <!-- AI 记忆独立页 + 历史对话一键清空（严格本地，不新增服务端能力） -->
+    <string name="memory_page_title">AI 记忆</string>
+    <string name="memory_page_subtitle">仅保存在本机，不会上传服务器</string>
+    <string name="memory_count">共 %1$d 条记忆</string>
+    <string name="memory_empty">还没有记忆</string>
+    <string name="memory_empty_hint">点右上角「新增记忆」，或在聊天里告诉小位你的称呼、城市、喜好等。</string>
+    <string name="memory_add">新增记忆</string>
+    <string name="memory_add_title">新增记忆</string>
+    <string name="memory_edit_title">编辑记忆</string>
+    <string name="memory_input_hint">例如：我喜欢喝奶茶</string>
+    <string name="memory_input_required">请输入记忆内容</string>
+    <string name="memory_save">保存</string>
+    <string name="memory_delete">删除</string>
+    <string name="memory_clear">清空记忆</string>
+    <string name="memory_clear_title">清空记忆</string>
+    <string name="memory_clear_message">确定清空所有记忆？此操作不可恢复。</string>
+    <string name="memory_clear_confirm">清空</string>
+
+    <string name="chat_history_clear_all">清空全部对话</string>
+    <string name="chat_history_clear_all_title">清空全部对话</string>
+    <string name="chat_history_clear_all_message">会删除本机所有 AI 对话和附件，不影响聊天消息；此操作不可恢复</string>
+    <string name="chat_history_clear_all_confirm">清空全部</string>
+</resources>

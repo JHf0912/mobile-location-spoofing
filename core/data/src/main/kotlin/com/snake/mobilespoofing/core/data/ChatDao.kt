@@ -3,6 +3,7 @@ package com.snake.mobilespoofing.core.data
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -33,4 +34,17 @@ interface ChatDao {
 
     @Query("DELETE FROM chat_messages WHERE conversation_id = :conversationId")
     suspend fun deleteMessages(conversationId: Long)
+
+    @Query("DELETE FROM chat_messages")
+    suspend fun deleteAllMessages()
+
+    @Query("DELETE FROM chat_conversations")
+    suspend fun deleteAllConversations()
+
+    /** Deletes every AI conversation and its messages in one transaction. */
+    @Transaction
+    suspend fun deleteAllChats() {
+        deleteAllMessages()
+        deleteAllConversations()
+    }
 }

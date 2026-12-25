@@ -1159,6 +1159,42 @@ class MainViewModel @Inject constructor(
         _uiState.update { it.copy(chat = it.chat.copy(memories = emptyList())) }
     }
 
+    /** Adds one memory from the memory page; normalized, de-duplicated, bounded locally. */
+    fun addAiMemory(text: String) {
+        val normalized = AiMemoryPolicy.normalize(listOf(text))
+        if (normalized.isEmpty()) return
+        val before = _uiState.value.chat.memories
+        val merged = AiMemoryPolicy.merge(before, normalized)
+        if (merged == before) return
+        aiMemoryStore.save(merged)
+        _uiState.update { it.copy(chat = it.chat.copy(memories = merged)) }
+    }
+
+    /** Replaces the memory at [index]; a blank/secret input removes it instead of saving junk. */
+    fun updateAiMemory(index: Int, text: String) {
+        val memories = _uiState.value.chat.memories
+        if (index !in memories.indices) return
+        val normalized = AiMemoryPolicy.normalize(listOf(text))
+        val updated = memories.toMutableList()
+        if (normalized.isEmpty()) {
+            updated.removeAt(index)
+        } else {
+            updated[index] = normalized.first()
+        }
+        val final = AiMemoryPolicy.normalize(updated)
+        aiMemoryStore.save(final)
+        _uiState.update { it.copy(chat = it.chat.copy(memories = final)) }
+    }
+
+    /** Removes the memory at [index]. */
+    fun deleteAiMemory(index: Int) {
+        val memories = _uiState.value.chat.memories
+        if (index !in memories.indices) return
+        val updated = memories.toMutableList().apply { removeAt(index) }
+        aiMemoryStore.save(updated)
+        _uiState.update { it.copy(chat = it.chat.copy(memories = updated)) }
+    }
+
     private fun absorbAiMemories(plan: AiPlan) {
         if (plan.memories.isEmpty()) return
         val before = _uiState.value.chat.memories
@@ -1184,6 +1220,43 @@ class MainViewModel @Inject constructor(
                 chatRepository.deleteConversation(conversationId)
                 if (_uiState.value.chat.activeConversationId == conversationId) {
                     activateChatConversation(null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(chat = it.chat.copy(error = chatErrorMessage(e))) }
+            }
+        }
+    }
+
+    /**
+     * Deletes every AI conversation, message and their attachment files in one pass, leaving the
+     * social chat untouched. Local-only: this touches Room and the attachment files, never a
+     * server API.
+     */
+    fun clearAllAiChatHistory() {
+        val conversations = _uiState.value.chat.conversations
+        // Cancels the active message subscription and clears in-memory chat state (also deletes
+        // any attachments still pending in the composer).
+        activateChatConversation(null)
+        viewModelScope.launch {
+            try {
+                conversations.forEach { conversation ->
+                    val attachments = chatRepository.observeMessages(conversation.id).first()
+                        .flatMap { ChatAttachmentCodec.decode(it.attachmentsJson) }
+                    attachments.forEach { attachmentStore.delete(it) }
+                }
+                chatRepository.deleteAllChats()
+                _uiState.update {
+                    it.copy(
+                        chat = it.chat.copy(
+                            activeConversationId = null,
+                            messages = emptyList(),
+                            error = null,
+                            retryText = null,
+                            pendingActions = emptyList(),
+                        ),
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e

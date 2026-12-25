@@ -118,7 +118,7 @@ android {
     defaultConfig {
         applicationId = "com.snake.mobilespoofing"
         versionCode = 13
-        versionName = "0.3.0"
+        versionName = "0.2.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -12,6 +12,7 @@ enum class AppScreen {
     SCENARIOS,
     HISTORY,
     AI,
+    AI_MEMORY,
     LOGIN,
     REGISTER,
     CHAT_ROOM,

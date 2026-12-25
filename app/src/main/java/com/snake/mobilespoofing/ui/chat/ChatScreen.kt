@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -88,19 +89,19 @@ fun ChatScreen(
     onSelectConversation: (Long) -> Unit,
     onDeleteConversation: (Long) -> Unit,
     onOpenScenarioAssistant: () -> Unit,
+    onOpenMemory: () -> Unit,
+    onClearAll: () -> Unit,
     onApplyDraft: (ScenarioDraft) -> Unit,
     onSaveDraft: (ScenarioDraft) -> Unit,
     onAddAttachment: (ChatAttachment) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onAttachmentError: (String) -> Unit,
     onClearAttachmentError: () -> Unit,
-    onClearMemory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.appColors
     val chat = uiState.chat
     var showHistory by rememberSaveable { mutableStateOf(false) }
-    var showMemory by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         // The IME inset is handled by AppTabShell (the shell pads for the keyboard and hides the
@@ -111,7 +112,7 @@ fun ChatScreen(
             ChatTopBar(
                 onNewConversation = onNewConversation,
                 onOpenHistory = { showHistory = true },
-                onOpenMemory = { showMemory = true },
+                onOpenMemory = onOpenMemory,
                 onOpenScenarioAssistant = onOpenScenarioAssistant,
             )
         },
@@ -160,16 +161,9 @@ fun ChatScreen(
                 onSelectConversation(id)
             },
             onDeleteConversation = onDeleteConversation,
-        )
-    }
-
-    if (showMemory) {
-        AiMemoryDialog(
-            memories = chat.memories,
-            onDismiss = { showMemory = false },
-            onClear = {
-                onClearMemory()
-                showMemory = false
+            onClearAll = {
+                showHistory = false
+                onClearAll()
             },
         )
     }
@@ -205,66 +199,6 @@ private fun ChatTopBar(
             ChatTopAction(R.string.chat_scenario_generator, onOpenScenarioAssistant)
         }
         HorizontalDivider(color = colors.hairline)
-    }
-}
-
-@Composable
-private fun AiMemoryDialog(
-    memories: List<String>,
-    onDismiss: () -> Unit,
-    onClear: () -> Unit,
-) {
-    val colors = MaterialTheme.appColors
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(AppRadius.card), color = colors.surface) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(AppSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.chat_memory_title),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.ink,
-                    )
-                    TextButton(onClick = onDismiss) {
-                        Text(text = stringResource(R.string.chat_close))
-                    }
-                }
-                Text(
-                    text = stringResource(R.string.chat_memory_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.muted,
-                )
-                if (memories.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.chat_memory_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.muted,
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-                    ) {
-                        items(memories) { memory ->
-                            Text(
-                                text = "· $memory",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.ink,
-                            )
-                        }
-                    }
-                    TextButton(onClick = onClear) {
-                        Text(
-                            text = stringResource(R.string.chat_memory_clear),
-                            color = colors.danger,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -651,8 +585,10 @@ private fun ConversationHistoryDialog(
     onNewConversation: () -> Unit,
     onSelectConversation: (Long) -> Unit,
     onDeleteConversation: (Long) -> Unit,
+    onClearAll: () -> Unit,
 ) {
     val colors = MaterialTheme.appColors
+    var showClearAllConfirm by rememberSaveable { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(AppRadius.card), color = colors.surface) {
             Column(
@@ -716,9 +652,45 @@ private fun ConversationHistoryDialog(
                             }
                         }
                     }
+                    TextButton(
+                        onClick = { showClearAllConfirm = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_history_clear_all),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.danger,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    if (showClearAllConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearAllConfirm = false },
+            title = { Text(stringResource(R.string.chat_history_clear_all_title)) },
+            text = { Text(stringResource(R.string.chat_history_clear_all_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearAllConfirm = false
+                        onClearAll()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_history_clear_all_confirm),
+                        color = colors.danger,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearAllConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 

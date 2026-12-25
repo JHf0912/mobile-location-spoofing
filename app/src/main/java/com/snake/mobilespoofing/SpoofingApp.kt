@@ -1,9 +1,12 @@
 package com.snake.mobilespoofing
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import com.snake.mobilespoofing.core.location.AppStartupCoordinator
 import com.snake.mobilespoofing.core.location.LocationManagerMockEngine
 import com.snake.mobilespoofing.core.location.ProviderLeaseStore
+import com.snake.mobilespoofing.service.PresenceHeartbeat
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -45,5 +48,31 @@ class SpoofingApp : Application() {
             packageName = packageName,
             scope = applicationScope,
         )
+        registerActivityLifecycleCallbacks(PresenceHeartbeatLifecycleCallbacks())
+    }
+
+    /**
+     * Starts the online-presence heartbeat while at least one activity is visible and stops it when
+     * the last activity disappears. Uses started/stopped (not resumed/paused) so a transient dialog
+     * activity or a brief overlay does not flap the heartbeat.
+     */
+    private class PresenceHeartbeatLifecycleCallbacks : ActivityLifecycleCallbacks {
+        private var visibleActivities = 0
+
+        override fun onActivityStarted(activity: Activity) {
+            visibleActivities++
+            if (visibleActivities == 1) PresenceHeartbeat.start(activity)
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            visibleActivities--
+            if (visibleActivities == 0) PresenceHeartbeat.stop()
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
     }
 }

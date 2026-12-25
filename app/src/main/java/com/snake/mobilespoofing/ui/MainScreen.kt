@@ -85,8 +85,8 @@ data class MainActions(
     /** Kept for compatibility with older callers; the search page uses [onSelectPlace]. */
     val onSelectWgsPoint: (Double, Double) -> Unit = { _, _ -> },
     /**
-     * Saves the named point. The callback runs only after the repository write succeeded, so the
-     * text field can clear without losing a name whose save failed.
+     * Retained for MainActivity compatibility; the favorites section no longer exposes a save
+     * form.
      */
     val onSaveFavorite: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
     val onRemoveFavorite: (Long) -> Unit = {},
@@ -111,7 +111,6 @@ fun MainScreen(
 ) {
     val colors = MaterialTheme.appColors
     val context = LocalContext.current
-    var favoriteName by rememberSaveable { mutableStateOf("") }
     var showRegionSearch by rememberSaveable { mutableStateOf(false) }
     val placeHistory = remember(context) { PlaceSearchHistory(context) }
 
@@ -318,14 +317,6 @@ fun MainScreen(
                         SectionHeader(title = stringResource(R.string.section_favorites))
                         FavoriteSection(
                             favorites = state.favorites,
-                            favoriteName = favoriteName,
-                            onFavoriteNameChange = { favoriteName = it },
-                            canSave = state.mode == SimulationMode.STATIC && state.selectedPoint != null,
-                            onSave = { name, group ->
-                                // Clear the field only once the save succeeded; on failure the
-                                // typed name stays so the user can retry it.
-                                actions.onSaveFavorite(name, group) { favoriteName = "" }
-                            },
                             onPick = actions.onPickFavorite,
                             onDelete = actions.onRemoveFavorite,
                         )

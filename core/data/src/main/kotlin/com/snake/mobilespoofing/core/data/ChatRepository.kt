@@ -25,4 +25,6 @@ class ChatRepository @Inject constructor(private val dao: ChatDao) {
     suspend fun insertMessage(m: ChatMessageEntity): Long = dao.insertMessage(m)
 
     suspend fun deleteMessages(conversationId: Long) = dao.deleteMessages(conversationId)
+
+    suspend fun deleteAllChats() = dao.deleteAllChats()
 }

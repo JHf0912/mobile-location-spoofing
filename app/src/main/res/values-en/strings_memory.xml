@@ -1,0 +1,24 @@
+<resources>
+    <!-- AI memory page + clear-all conversations (strictly local, no new server capability) -->
+    <string name="memory_page_title">AI memory</string>
+    <string name="memory_page_subtitle">Stored only on this device and never uploaded to a server.</string>
+    <string name="memory_count">%1$d memories</string>
+    <string name="memory_empty">Nothing remembered yet</string>
+    <string name="memory_empty_hint">Tap “Add memory”, or tell Xiao Wei your name, city and preferences in a chat.</string>
+    <string name="memory_add">Add memory</string>
+    <string name="memory_add_title">Add memory</string>
+    <string name="memory_edit_title">Edit memory</string>
+    <string name="memory_input_hint">e.g. I like milk tea</string>
+    <string name="memory_input_required">Please enter the memory</string>
+    <string name="memory_save">Save</string>
+    <string name="memory_delete">Delete</string>
+    <string name="memory_clear">Clear memory</string>
+    <string name="memory_clear_title">Clear memory</string>
+    <string name="memory_clear_message">Clear all memories? This cannot be undone.</string>
+    <string name="memory_clear_confirm">Clear</string>
+
+    <string name="chat_history_clear_all">Clear all conversations</string>
+    <string name="chat_history_clear_all_title">Clear all conversations</string>
+    <string name="chat_history_clear_all_message">This deletes all AI conversations and attachments on this device. It does not affect chat messages and cannot be undone.</string>
+    <string name="chat_history_clear_all_confirm">Clear all</string>
+</resources>

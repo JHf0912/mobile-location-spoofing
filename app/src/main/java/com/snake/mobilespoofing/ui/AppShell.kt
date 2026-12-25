@@ -70,6 +70,8 @@ internal fun AppTabShell(
                         onSelectConversation = viewModel::selectChatConversation,
                         onDeleteConversation = viewModel::deleteChatConversation,
                         onOpenScenarioAssistant = { viewModel.navigateTo(AppScreen.AI) },
+                        onOpenMemory = { viewModel.navigateTo(AppScreen.AI_MEMORY) },
+                        onClearAll = viewModel::clearAllAiChatHistory,
                         onApplyDraft = { draft ->
                             viewModel.applyDraft(draft)
                             viewModel.onTabSelected(AppTab.LOCATION)
@@ -79,7 +81,6 @@ internal fun AppTabShell(
                         onRemoveAttachment = viewModel::removeChatAttachment,
                         onAttachmentError = viewModel::setChatAttachmentError,
                         onClearAttachmentError = viewModel::clearChatAttachmentError,
-                        onClearMemory = viewModel::clearAiMemory,
                     )
 
                     AppTab.LOCATION -> MainRoute(

@@ -99,8 +99,6 @@
 
     <!-- Favorites -->
     <string name="favorites_empty">暂无收藏，选点后保存</string>
-    <string name="favorite_name_hint">收藏名</string>
-    <string name="favorite_save">保存</string>
     <string name="favorite_delete">删除收藏</string>
     <string name="favorite_unnamed">未命名收藏</string>
 
@@ -311,10 +309,6 @@
     <string name="chat_scenario_failed">没能生成场景，请换个说法再试一次。</string>
     <string name="chat_history_title">历史对话</string>
     <string name="chat_memory">记忆</string>
-    <string name="chat_memory_title">AI 长期记忆</string>
-    <string name="chat_memory_subtitle">以下信息保存在本机，并在每次对话时提供给 AI 服务，用来更了解你。</string>
-    <string name="chat_memory_empty">还没有记住任何信息。在聊天里告诉我你的称呼、所在城市、学校、喜好等，我会记下来。</string>
-    <string name="chat_memory_clear">清空记忆</string>
     <string name="chat_history_empty">还没有历史对话</string>
     <string name="chat_untitled">未命名对话</string>
     <string name="chat_delete">删除对话</string>
@@ -381,9 +375,6 @@
     <string name="account_error_username_taken">该用户名已被使用</string>
     <string name="account_error_unauthorized">登录已过期，请重新登录</string>
     <string name="account_checking_session">正在检查登录状态…</string>
-    <string name="account_data_section">我的数据</string>
-    <string name="account_stat_scenarios">场景数</string>
-    <string name="account_stat_records">运行记录</string>
     <string name="account_server_status">服务器连接状态</string>
     <string name="account_server_connected">已连接 · %1$s</string>
     <string name="account_server_disconnected">未连接 · %1$s</string>
@@ -576,10 +567,6 @@
     <string name="msg_route_import_read_failed">读取路线文件失败</string>
     <string name="msg_route_exported">已导出「%1$s」</string>
     <string name="msg_route_export_failed">导出路线失败</string>
-    <string name="favorite_group_hint">分组（可选）</string>
-    <string name="favorite_group_all">全部</string>
-    <string name="favorite_search_hint">搜索收藏</string>
-    <string name="favorite_search_empty">没有匹配的收藏</string>
     <string name="geo_search_open">搜索地点</string>
     <string name="geo_search_title">搜索地点</string>
     <string name="geo_search_hint">输入省份、城市或国家名称</string>

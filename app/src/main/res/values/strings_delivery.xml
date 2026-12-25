@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 高可靠消息（可选前台服务 + 常驻通知，默认关闭） -->
+    <string name="delivery_high_reliability_title">高可靠消息</string>
+    <string name="delivery_high_reliability_desc">开启后保持前台服务与常驻通知，约每 15 秒接收新消息，更稳定但更耗电；默认关闭，可随时关闭。</string>
+
+    <!-- 高可靠消息前台服务的通知渠道与常驻通知 -->
+    <string name="delivery_sync_channel_name">消息同步</string>
+    <string name="delivery_sync_channel_desc">高可靠模式下保持消息连接</string>
+    <string name="delivery_sync_notification_title">消息同步中</string>
+    <string name="delivery_sync_notification_text">保持在线接收新消息</string>
+</resources>

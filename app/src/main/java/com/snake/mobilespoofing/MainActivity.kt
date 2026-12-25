@@ -43,6 +43,7 @@ import com.snake.mobilespoofing.ui.ai.AiAssistantScreen
 import com.snake.mobilespoofing.ui.account.LoginScreen
 import com.snake.mobilespoofing.ui.account.RegisterScreen
 import com.snake.mobilespoofing.ui.account.EditProfileScreen
+import com.snake.mobilespoofing.ui.chat.AiMemoryScreen
 import com.snake.mobilespoofing.ui.feedback.FeedbackScreen
 import com.snake.mobilespoofing.ui.history.HistoryScreen
 import com.snake.mobilespoofing.ui.scenario.ScenarioFlow
@@ -275,6 +276,15 @@ private fun AppRoot(
             onOpenDeveloperOptions = { openDeveloperOptions(context) },
             onOpenBatterySettings = { openBatteryOptimizationSettings(context) },
             onOpenNotificationSettings = { openNotificationSettings(context) },
+        )
+
+        AppScreen.AI_MEMORY -> AiMemoryScreen(
+            memories = uiState.chat.memories,
+            onBack = { viewModel.navigateTo(AppScreen.HOME) },
+            onAdd = viewModel::addAiMemory,
+            onUpdate = viewModel::updateAiMemory,
+            onDelete = viewModel::deleteAiMemory,
+            onClear = viewModel::clearAiMemory,
         )
 
         AppScreen.LOGIN -> LoginScreen(
