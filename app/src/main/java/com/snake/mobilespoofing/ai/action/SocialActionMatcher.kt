@@ -47,11 +47,12 @@ object SocialActionMatcher {
         if (exact.size == 1) return SocialTargetMatch.Found(exact.single())
         if (exact.size > 1) return SocialTargetMatch.Multiple(exact)
 
-        val loose = groups.filter {
+        // A partial name is only a suggestion. Never auto-send to the single fuzzy candidate:
+        // 「群」「室友」 can match one group by accident and sending a message is irreversible.
+        val similar = groups.filter {
             it.name.contains(q, ignoreCase = true) || q.contains(it.name.trim(), ignoreCase = true)
         }
-        if (loose.size == 1) return SocialTargetMatch.Found(loose.single())
-        if (loose.size > 1) return SocialTargetMatch.Multiple(loose)
-        return SocialTargetMatch.None()
+        if (similar.size > 1) return SocialTargetMatch.Multiple(similar)
+        return SocialTargetMatch.None(similar)
     }
 }

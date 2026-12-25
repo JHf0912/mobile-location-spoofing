@@ -11,7 +11,7 @@
     <string name="status_error">异常</string>
     <string name="status_ready">已就绪</string>
     <string name="status_not_started">未开始</string>
-    <string name="status_location_selected">已选择地图位置</string>
+    <string name="status_location_selected">已选择位置</string>
     <string name="status_mode_static">单点</string>
     <string name="status_mode_route">路线</string>
     <string name="status_elapsed">已运行 %1$s</string>

@@ -41,8 +41,19 @@ fun StatusHero(
         is SessionState.Error,
         -> null
     } ?: state.selectedPoint
-    val placeLabel = state.selectedPointLabel?.trim()?.takeIf { it.isNotEmpty() }
-    val placeAddress = state.selectedPointAddress?.trim()?.takeIf { it.isNotEmpty() }
+    // A session point may have moved away from the draft while running. Only show the saved
+    // place name when the coordinate on screen is exactly the selected point it describes.
+    val labelMatchesShownPoint = state.selectedPoint != null && point == state.selectedPoint
+    val placeLabel = if (labelMatchesShownPoint) {
+        state.selectedPointLabel?.trim()?.takeIf { it.isNotEmpty() }
+    } else {
+        null
+    }
+    val placeAddress = if (labelMatchesShownPoint) {
+        state.selectedPointAddress?.trim()?.takeIf { it.isNotEmpty() }
+    } else {
+        null
+    }
     val primaryText = placeLabel ?: if (point != null) {
         stringResource(R.string.status_location_selected)
     } else {

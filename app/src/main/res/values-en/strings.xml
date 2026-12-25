@@ -11,7 +11,7 @@
     <string name="status_error">Error</string>
     <string name="status_ready">Ready</string>
     <string name="status_not_started">Not started</string>
-    <string name="status_location_selected">Location picked on map</string>
+    <string name="status_location_selected">Location selected</string>
     <string name="status_mode_static">Static</string>
     <string name="status_mode_route">Route</string>
     <string name="status_elapsed">Running %1$s</string>

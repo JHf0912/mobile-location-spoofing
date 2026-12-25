@@ -57,11 +57,11 @@ class SocialActionMatcherTest {
     }
 
     @Test
-    fun `a single partial group name is accepted but two are ambiguous`() {
-        assertEquals(
-            SocialTargetMatch.Found(roommates),
-            SocialActionMatcher.matchGroup("室友", listOf(roommates, study)),
-        )
+    fun `a partial group name is only a suggestion and never a match`() {
+        val partial = SocialActionMatcher.matchGroup("室友", listOf(roommates, study))
+        assertTrue(partial is SocialTargetMatch.None)
+        assertEquals(listOf(roommates), (partial as SocialTargetMatch.None).suggestions)
+
         val ambiguous = SocialActionMatcher.matchGroup("群", listOf(roommates, study))
         assertTrue(ambiguous is SocialTargetMatch.Multiple)
         assertEquals(listOf(roommates, study), (ambiguous as SocialTargetMatch.Multiple).candidates)

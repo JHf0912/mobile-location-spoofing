@@ -84,12 +84,12 @@ fun PlaceSearchScreen(
     search: suspend (String, Int) -> PlaceSearchOutcome,
     history: PlaceSearchHistory,
     currentPoint: GeoPoint?,
-    favorites: List<FavoriteItem> = emptyList(),
-    onToggleFavorite: (PlaceHit) -> Unit = {},
     onPick: (PlaceHit) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     initialQuery: String = "",
+    favorites: List<FavoriteItem> = emptyList(),
+    onToggleFavorite: (PlaceHit) -> Unit = {},
 ) {
     val colors = MaterialTheme.appColors
     val context = LocalContext.current

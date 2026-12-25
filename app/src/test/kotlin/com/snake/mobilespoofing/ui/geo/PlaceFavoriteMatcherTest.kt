@@ -49,4 +49,16 @@ class PlaceFavoriteMatcherTest {
         assertNotNull(PlaceFavoriteMatcher.displayName(hit))
         assertEquals("某路1号", PlaceFavoriteMatcher.displayName(hit.copy(name = " ", address = "某路1号")))
     }
+
+    @Test
+    fun `a nameless hit can still toggle a saved favorite at the same point`() {
+        val nameless = hit.copy(name = "", address = "")
+        val saved = FavoriteItem(
+            id = 9,
+            name = "未命名收藏",
+            point = PlaceFavoriteMatcher.wgs84Point(hit),
+        )
+
+        assertEquals(saved, PlaceFavoriteMatcher.findFavorite(nameless, listOf(saved)))
+    }
 }

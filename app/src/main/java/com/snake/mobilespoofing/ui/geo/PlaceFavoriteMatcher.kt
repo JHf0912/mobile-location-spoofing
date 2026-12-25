@@ -21,10 +21,9 @@ object PlaceFavoriteMatcher {
 
     fun findFavorite(hit: PlaceHit, favorites: List<FavoriteItem>): FavoriteItem? {
         val name = displayName(hit)
-        if (name.isEmpty()) return null
         val point = wgs84Point(hit)
         return favorites.firstOrNull { favorite ->
-            favorite.name.trim().equals(name, ignoreCase = true) &&
+            (name.isEmpty() || favorite.name.trim().equals(name, ignoreCase = true)) &&
                 GeoMath.haversineDistanceMeters(point, favorite.point) <= MATCH_RADIUS_METERS
         }
     }

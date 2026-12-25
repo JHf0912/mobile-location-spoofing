@@ -1513,6 +1513,8 @@ class MainViewModel @Inject constructor(
         // The next account must not be compared with this one's unread baseline (also drops any
         // pending "new messages" notification).
         com.snake.mobilespoofing.service.MessageNotificationScheduler.clearState(appContext)
+        // The personal profile belongs to the signed-in account; never show it to the next one.
+        clearAiMemory()
         _uiState.update {
             it.copy(
                 account = it.account.copy(user = null, error = null, checking = false),
@@ -3048,6 +3050,17 @@ class MainViewModel @Inject constructor(
     private fun aiUserCandidate(user: com.snake.mobilespoofing.social.UserDto): String =
         "${user.nickname}（${user.userCode.ifBlank { user.id.toString() }}）"
 
+    private fun markFriendRequestSent(user: com.snake.mobilespoofing.social.UserDto, message: String) {
+        _uiState.update {
+            it.copy(
+                social = it.social.copy(
+                    sentFriendRequestIds = it.social.sentFriendRequestIds + user.id,
+                    actionMessage = message,
+                ),
+            )
+        }
+    }
+
     private suspend fun aiSendFriendRequest(
         token: String,
         user: com.snake.mobilespoofing.social.UserDto,
@@ -3067,10 +3080,14 @@ class MainViewModel @Inject constructor(
     } catch (e: SocialApiException) {
         if (e.isUnauthorized) onSocialUnauthorized()
         when {
-            e.status == 409 && e.message.contains("已经是好友") ->
+            e.status == 409 && e.message.contains("已经是好友") -> {
+                markFriendRequestSent(user, "你和「${user.nickname}」已经是好友了，可以直接发消息。")
                 SocialOperationResult(true, "你和「${user.nickname}」已经是好友了，可以直接发消息。")
-            e.status == 409 && e.message.contains("已申请") ->
+            }
+            e.status == 409 && e.message.contains("已申请") -> {
+                markFriendRequestSent(user, "已向「${user.nickname}」发送过好友申请")
                 SocialOperationResult(true, "已经向「${user.nickname}」发送过好友申请了，请等待对方处理。")
+            }
             e.status == 400 && e.message.contains("不能加自己") ->
                 SocialOperationResult(false, "不能添加自己为好友。")
             else -> SocialOperationResult(false, socialErrorText(e))
@@ -3106,7 +3123,7 @@ class MainViewModel @Inject constructor(
             throw e
         } catch (e: SocialApiException) {
             if (e.isUnauthorized) onSocialUnauthorized()
-            SocialOperationResult(false, aiChatErrorText(e))
+            SocialOperationResult(false, socialErrorText(e))
         } catch (e: Exception) {
             SocialOperationResult(false, socialErrorText(e))
         }
@@ -3140,7 +3157,12 @@ class MainViewModel @Inject constructor(
         )
         is SocialTargetMatch.None -> SocialOperationResult(
             false,
-            "没有找到名为「$groupName」的群聊。请确认群名，或到聊天列表查看你已加入的群。",
+            buildString {
+                append("没有找到名为「$groupName」的群聊。")
+                val hints = match.suggestions.take(5).joinToString("、") { "${it.name}（ID ${it.id}）" }
+                if (hints.isNotEmpty()) append("你是不是想找：$hints？请确认完整群名。")
+                else append("请确认群名，或到聊天列表查看你已加入的群。")
+            },
         )
     }
 
@@ -3162,7 +3184,7 @@ class MainViewModel @Inject constructor(
             throw e
         } catch (e: SocialApiException) {
             if (e.isUnauthorized) onSocialUnauthorized()
-            SocialOperationResult(false, aiChatErrorText(e))
+            SocialOperationResult(false, socialErrorText(e))
         } catch (e: Exception) {
             SocialOperationResult(false, socialErrorText(e))
         }
@@ -3214,7 +3236,7 @@ class MainViewModel @Inject constructor(
             throw e
         } catch (e: SocialApiException) {
             if (e.isUnauthorized) onSocialUnauthorized()
-            SocialOperationResult(false, aiChatErrorText(e))
+            SocialOperationResult(false, socialErrorText(e))
         } catch (e: Exception) {
             SocialOperationResult(false, socialErrorText(e))
         }
