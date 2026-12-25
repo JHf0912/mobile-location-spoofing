@@ -60,6 +60,12 @@
       .then(function (payload) {
         var latest = payload && payload.latest;
         if (!latest) return;
+        // The candidate page ships before the release API switches to v0.2.3. Never downgrade the
+        // visible candidate notice to the still-live older version while waiting for the release.
+        var staticVersion = (versionNodes[0] && versionNodes[0].textContent || '')
+          .trim().replace(/^v/i, '');
+        if (String(latest.versionName || '').replace(/^v/i, '')
+          .localeCompare(staticVersion, undefined, { numeric: true }) < 0) return;
         versionNodes.forEach(function (n) { n.textContent = 'v' + latest.versionName; });
         notesNodes.forEach(function (n) { n.textContent = latest.notes || ''; });
         dateNodes.forEach(function (n) {
