@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Mock Location Tool</string>
+    <string name="app_name">Xiaowei</string>
     <string name="app_tagline">Developer location testing</string>
 
     <!-- Status -->
@@ -145,7 +145,7 @@
     <string name="reason_error_unknown">Unknown error</string>
 
     <!-- Foreground service -->
-    <string name="notification_channel">Mock location</string>
+    <string name="notification_channel">Xiaowei location</string>
     <string name="notification_running">Mocking location</string>
     <string name="notification_degraded">Mock degraded: %1$s</string>
     <string name="notification_stopping">Stopping mock</string>
@@ -242,7 +242,7 @@
     <string name="run_record_manual_scenario">Manual scenario</string>
 
     <!-- AI assistant -->
-    <string name="ai_title">AI scenario assistant</string>
+    <string name="ai_title">Xiaowei scenario assistant</string>
     <string name="ai_intro">Describe the place or route you want to simulate in one sentence. AI will generate a previewable scenario draft you can load into the main screen.</string>
     <string name="ai_offline_banner">LLM_API_KEY is not configured: offline parsing mode. It recognises static/route, walking/running/cycling/driving, and coordinates.</string>
     <string name="ai_input_label">Scenario description (up to %1$d characters)</string>
@@ -285,24 +285,24 @@
     <string name="ai_value_none">—</string>
 
     <!-- Bottom tabs -->
-    <string name="tab_ai">AI assistant</string>
-    <string name="tab_location">Mock location</string>
+    <string name="tab_ai">Xiaowei</string>
+    <string name="tab_location">Location</string>
     <string name="tab_me">Me</string>
 
     <!-- AI chat tab -->
-    <string name="chat_title">AI assistant</string>
+    <string name="chat_title">Xiaowei</string>
     <string name="chat_new">New chat</string>
     <string name="chat_history">History</string>
     <string name="chat_scenario_generator">Scenario</string>
-    <string name="chat_welcome_badge">AI</string>
-    <string name="chat_welcome_title">Hi, I am your AI assistant</string>
-    <string name="chat_welcome_subtitle">Ask me anything about mock location, let me generate a location scenario, or tell me what to remember about you.</string>
+    <string name="chat_welcome_badge">W</string>
+    <string name="chat_welcome_title">Hi, I am Xiaowei</string>
+    <string name="chat_welcome_subtitle">I am your AI sidekick: search for places, set a mock location, add friends, send messages, and remember what you like.</string>
     <string name="chat_quick_prompts">Try asking</string>
     <string name="chat_chip_route">Plan a walking route from 32.4698,119.9402 to 32.4705,119.9415</string>
     <string name="chat_chip_not_working">Why is mock location not working?</string>
     <string name="chat_chip_setup">How do I set the mock location app?</string>
     <string name="chat_chip_weather">What is the weather today?</string>
-    <string name="chat_input_placeholder">Message…</string>
+    <string name="chat_input_placeholder">Ask Xiaowei…</string>
     <string name="chat_send">Send</string>
     <string name="chat_loading">Thinking…</string>
     <string name="chat_retry">Retry</string>
@@ -428,8 +428,8 @@
     <string name="account_close">Close</string>
 
     <!-- Chat tab: conversations / room / friends -->
-    <string name="tab_chat">Chat</string>
-    <string name="social_title">Chat</string>
+    <string name="tab_chat">Messages</string>
+    <string name="social_title">Messages</string>
     <string name="social_friends">Friends</string>
     <string name="social_new_chat">New chat</string>
     <string name="social_new_group">New group</string>
@@ -440,7 +440,7 @@
     <string name="social_retry">Retry</string>
     <string name="social_untitled">Untitled conversation</string>
     <string name="social_no_message_yet">No messages yet</string>
-    <string name="social_room_title_fallback">Chat</string>
+    <string name="social_room_title_fallback">Messages</string>
     <string name="social_room_add_member">Add member</string>
     <string name="social_action_dismiss">Dismiss</string>
     <string name="social_room_loading">Loading messages…</string>

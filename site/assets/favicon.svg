@@ -1,4 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#1d1d1f"/>
-  <path d="M32 13c-8.6 0-15.5 6.9-15.5 15.4 0 11.5 15.5 22.6 15.5 22.6s15.5-11.1 15.5-22.6C47.5 19.9 40.6 13 32 13Zm0 20.8a5.6 5.6 0 1 1 0-11.2 5.6 5.6 0 0 1 0 11.2Z" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="小位图标">
+  <defs>
+    <clipPath id="xiaowei-rounded-square">
+      <rect width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#xiaowei-rounded-square)">
+    <rect width="512" height="512" fill="#101820"/>
+    <g transform="translate(119.4667 119.4667) scale(11.37778)">
+      <path d="M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z" fill="#29C0D2"/>
+      <path d="M9.45,9a2.55,2.55 0 1,0 5.1,0a2.55,2.55 0 1,0 -5.1,0z" fill="#F4F6F7"/>
+      <path d="M10.45,8.55a0.72,0.72 0 1,0 1.44,0a0.72,0.72 0 1,0 -1.44,0zM12.11,8.55a0.72,0.72 0 1,0 1.44,0a0.72,0.72 0 1,0 -1.44,0z" fill="#101820"/>
+      <path d="M10.55,10.05C11.15,10.95 12.85,10.95 13.45,10.05" fill="none" stroke="#101820" stroke-width="0.85" stroke-linecap="round"/>
+      <path d="M17.8,3.1L18.46,4.54L19.9,5.2L18.46,5.86L17.8,7.3L17.14,5.86L15.7,5.2L17.14,4.54z" fill="#FFD43B"/>
+    </g>
+  </g>
 </svg>

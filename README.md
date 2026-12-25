@@ -1,8 +1,8 @@
 <div align="center">
 
-# 模拟定位工具
+# 小位 Xiaowei
 
-**Mobile Location Spoofing** —— 基于 Android 官方 Mock Location 机制的开发者定位测试工具
+**AI 定位与聊天助手** —— 说一声，就到位。基于 Android 官方 Mock Location 机制的定位测试工具
 
 [![CI](https://github.com/JHf0912/mobile-location-spoofing/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JHf0912/mobile-location-spoofing/actions/workflows/ci.yml)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
@@ -99,7 +99,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ### 3. 设备准备
 
 1. 设置 → 关于手机 → 连点「版本号」开启开发者选项。
-2. 开发者选项 → **选择模拟位置信息应用** → 选择「模拟定位工具」。
+2. 开发者选项 → **选择模拟位置信息应用** → 选择「小位」。
 3. 打开应用，授予定位权限（首次启动会主动询问）。
 
 > 清单中声明了 `ACCESS_MOCK_LOCATION`。它不会被真正授予（签名级权限），但正是这条声明让应用出现在「模拟位置信息应用」列表中。
