@@ -15,6 +15,7 @@
 | 文件 | 内容 | 对应评分 |
 | --- | --- | --- |
 | [08-期末设计报告-小位-v0.2.4.md](08-期末设计报告-小位-v0.2.4.md) | **当前版 Word 报告源文**：基于学校模板排版，覆盖摘要、六章正文、测试与附录；同目录 `.docx` 为最终交付，`.pdf` 为预览 | 设计报告 |
+| [09-期末报告排版审计.md](09-期末报告排版审计.md) | 对照学校模板的字体、字号、行距、图表与页码审计记录 | 设计报告 |
 | [01-选题与需求对照.md](01-选题与需求对照.md) | 题目与选题理由、与传统 10 题对比、四条基本要求逐条对照、三项评分标准策略、创新点、术语与边界声明；§8 二期、三期与四期增量（FR-22–FR-35） | 设计方案 |
 | [02-设计报告.md](02-设计报告.md) | 前期 Markdown 设计报告基线（历史版本），保留作演进对照；当前提交以 08 与 Word 成品为准 | 设计报告 |
 | [03-AI模块设计.md](03-AI模块设计.md) | AI-1 场景生成与 AI-2 诊断助手的提示词全文、JSON Schema、解析/校验规则、失败回退、隐私与密钥 | 设计方案 / 成果 |
@@ -30,7 +31,7 @@
 | 1 | 界面设计（能实现 3 个以上界面交互） | 一期 5 个主要界面（`MainScreen`、`ScenarioListScreen`、`ScenarioEditorScreen`、`HistoryScreen`、`AiAssistantScreen`）；二期 ChatScreen / MeScreen / LoginScreen / RegisterScreen；**三期四 Tab** `AppTabShell`（AI 助手 / 模拟定位 / 聊天 / 我的）+ `ChatListScreen`、`ChatRoomScreen`、`FriendsScreen`、`AdminGateScreen`、`AdminDashboardScreen`；含导航、列表、表单、对话框、状态反馈 | 02 §4.2、§4.10–4.14；01 §8 |
 | 2 | 能进行事件处理 | Compose 事件回调 + `StateFlow` 单向数据流：点击、文本输入、权限回调、生命周期 `onResume`、`BackHandler`、状态驱动的按钮门控；三期加 `onTabSelected`/`navigateTo`、社交轮询、adminLogin/adminSetBlocked、AI 全功能动作 | 02 §4.3、§4.11–4.14；01 §8 |
 | 3 | 能进行数据库操作 | 本地 Room v5 五张表（`favorite_locations`、`scenarios`、`run_records`、`chat_conversations`、`chat_messages`，含 `MIGRATION_1_2`…`MIGRATION_4_5`）；**线上服务器 SQLite 14 张业务表**；消息 Tab 不写本地 Room | 08 §3.4；06 §5 |
-| 4 | 论文页面达到 20 页以上 | 最终 Word 成品 **90 页**（含学校模板前置页、正文、参考文献与附录；正文汉字约 20,000），满足 20 页以上要求 | 08 与 Word 成品 |
+| 4 | 论文页面达到 20 页以上 | 最终 Word 成品 **92 页**（含学校模板前置页、正文、参考文献与附录；正文汉字约 20,000），满足 20 页以上要求 | 08 与 Word 成品 |
 
 ## 三、三项评分标准对应策略
 
@@ -43,7 +44,7 @@
 ## 四、字数与页面
 
 - 当前最终报告源文 `08-期末设计报告-小位-v0.2.4.md`：约 **19,949 个汉字**，含 8 幅图与 32 张表。
-- Word 成品 `《移动应用程序开发》期末设计报告_小位_v0.2.4.docx` 与同名 `.pdf`：**90 页**（A4，含学校模板前置页、正文、参考文献与附录）。
+- Word 成品 `《移动应用程序开发》期末设计报告_小位_v0.2.4.docx` 与同名 `.pdf`：**92 页**（A4，含学校模板前置页、正文、参考文献与附录）。
 
 ## 五、阅读顺序建议
 
