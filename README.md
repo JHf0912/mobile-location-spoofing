@@ -2,7 +2,7 @@
 
 # 小位 Xiaowei
 
-**AI 定位与聊天助手** —— 说一声，就到位。基于 Android 官方 Mock Location 机制的定位测试工具
+**AI 定位与聊天助手** —— 说一声，就到位。集成模拟定位、AI 对话、即时消息与个人中心的 Android 应用
 
 [![CI](https://github.com/JHf0912/mobile-location-spoofing/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JHf0912/mobile-location-spoofing/actions/workflows/ci.yml)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
@@ -10,7 +10,7 @@
 ![Compose](https://img.shields.io/badge/Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-**无需 Root** · **单点 / 路线** · **中文 / English**
+**无需 Root** · **单点 / 路线** · **AI 对话** · **中文 / English**
 
 </div>
 
@@ -43,6 +43,12 @@
 
 ## 功能
 
+- **小位 AI 对话**：多轮对话、自然语言生成场景、状态诊断，以及 32 个受控应用动作（打开页面、设置定位、开始/停止模拟、收藏、场景、聊天、管理入口等）；破坏性动作必须确认。
+- **本地 AI 记忆**：称呼、城市、偏好和常用地点只保存在本机，可查看、编辑、清空。
+- **消息 Tab**：好友申请、联系人、私聊、群聊、图片/附件消息和未读提示，数据来自线上服务。
+- **账号与反馈**：注册/登录、个人资料、意见反馈与管理后台；服务端包含注册风控与版本管理。
+- **文档附件**：AI 聊天可读取 PDF、Word（DOCX）、Excel（XLSX）、Markdown、TXT；PDF 逐页高清渲染后交给多模态模型。
+- **应用内更新**：检查 `/api/app/version`，提示新版本并直接下载。
 - **两种模式**：单点（静止）与路线（≥ 2 个途经点，支持撤销 / 清空）。
 - **路线参数**：步行 / 跑步 / 骑行 / 驾车四档速度；到达终点后停止 / 环线 / 往返。
 - **三种选点方式**：高德地图点选（GCJ02 自动转 WGS84）、`lat,lon` 或 `geo:` 坐标输入（WGS84）、收藏点。
