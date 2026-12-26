@@ -71,6 +71,8 @@
 | 地图 | 高德 3D 地图 SDK 10.0.600，仅提供 ARM 原生库（`arm64-v8a` 与 32 位 ARM），无 x86 |
 
 > x86 / x86_64 模拟器无法加载高德原生库，地图区域会显示兜底卡片；此时用**坐标输入**选点，其余功能均可用。
+>
+> 依赖缓存统一放在 `GRADLE_USER_HOME=D:\AndroidCaches\gradle`，不要放到 C 盘用户目录；构建产物、临时文件和发布归档规则见 [docs/development/PROJECT_LAYOUT.md](docs/development/PROJECT_LAYOUT.md)。
 
 ## 快速开始
 
@@ -92,7 +94,7 @@ Key 在高德开放平台创建，**包名必须是 `com.snake.mobilespoofing`**
 ### 2. 构建与安装
 
 ```bash
-./gradlew :app:assembleDebug
+./tools/build.ps1 :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -124,7 +126,11 @@ mobile-location-spoofing/
 │   └── data/             Room 收藏存储
 ├── build-logic/          Gradle convention 插件
 ├── docs/                 设计与优化归档
-└── gradle/               版本目录（libs.versions.toml）
+├── gradle/               版本目录（libs.versions.toml）
+├── site/                 官网静态站点
+├── tools/                构建与清理脚本
+├── artifacts/            本机发布归档（不提交）
+└── tmp/                  本机临时目录（仅 README 提交）
 ```
 
 模块依赖关系（`core:model` / `core:geo` 的 classpath 上没有 `android.jar`，纯 JVM 边界由编译器强制）：
@@ -137,21 +143,17 @@ data ──▶ model
 
 ## 测试与构建
 
-```bash
-./gradlew verify                                # Debug APK + 全部 JVM 单元测试（CI 同款）
-./gradlew lint                                  # Android Lint
-./gradlew :app:lintVitalRelease                 # Release 专用致命检查
-./gradlew :app:assembleRelease                  # R8 + 资源压缩（无 keystore 时为未签名 APK）
-./gradlew :core:data:connectedDebugAndroidTest  # 需设备 / 模拟器
+```powershell
+.\tools\build.ps1 verify                         # Debug APK + 全部 JVM 单元测试（CI 同款）
+.\tools\build.ps1 lint                           # Android Lint
+.\tools\build.ps1 :app:lintVitalRelease          # Release 专用致命检查
+.\tools\build.ps1 :app:assembleRelease           # R8 + 资源压缩（无 keystore 时为未签名 APK）
+.\gradlew.bat :core:data:connectedDebugAndroidTest # 需设备 / 模拟器
 ```
 
-| 模块 | JVM 测试 | 覆盖内容 |
+| 范围 | JVM 测试 | 结果 |
 | --- | ---: | --- |
-| `:app` | 101 | UI 状态门控、坐标输入、格式化、服务启动守卫、会话结束归属 |
-| `:core:location` | 77 | 会话循环、双引擎、超时、provider 租约、冷启动协调 |
-| `:core:geo` | 47 | 坐标转换、球面几何、路线与移动源 |
-| `:core:data` | 2 | 坐标类型持久化 |
-| **合计** | **227** | 0 失败 / 0 错误 |
+| 全模块（v0.2.4 构建时） | **756** | 0 失败 / 0 错误 |
 
 另有 4 个 Room 仪器化测试（`core/data/src/androidTest`），需要真机或模拟器；CI 不运行。
 

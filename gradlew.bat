@@ -35,6 +35,10 @@ set APP_HOME=%DIRNAME%
 @rem Resolve any "." and ".." in APP_HOME to make it shorter.
 for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi
 
+@rem Keep this machine's large Gradle dependency cache off the C: drive when the
+@rem launching process did not inherit the user-level GRADLE_USER_HOME setting.
+if not defined GRADLE_USER_HOME if exist "%APP_HOME%\..\..\AndroidCaches\gradle" set "GRADLE_USER_HOME=%APP_HOME%\..\..\AndroidCaches\gradle"
+
 @rem Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
 set DEFAULT_JVM_OPTS="-Xmx64m" "-Xms64m"
 

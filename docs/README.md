@@ -9,6 +9,14 @@
 | [../README.md](../README.md) | 项目简介、能力边界、快速开始、测试与构建 |
 | [../DESIGN.md](../DESIGN.md) | 模块架构、会话状态机、注入管线、UI 设计系统、验收标准 |
 | [capability-boundary.md](capability-boundary.md) | 能力边界与用途约束：mock 标记、过滤类应用、非目标与证据级别 |
+| [development/PROJECT_LAYOUT.md](development/PROJECT_LAYOUT.md) | 目录分类、构建产物、临时文件、Gradle 依赖缓存与清理规则 |
+
+## 功能与运维
+
+| 文档 | 内容 |
+| --- | --- |
+| [features/DOCUMENT_ATTACHMENTS.md](features/DOCUMENT_ATTACHMENTS.md) | 聊天附件 PDF / Word / XLSX / Markdown / TXT 正文读取 |
+| [operations/REGISTRATION_GUARD.md](operations/REGISTRATION_GUARD.md) | 注册接口按 IP 风控、暂停规则与管理开关 |
 
 ## 优化归档
 

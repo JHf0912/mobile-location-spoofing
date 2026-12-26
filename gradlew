@@ -88,6 +88,17 @@ APP_BASE_NAME=${0##*/}
 # Discard cd standard output in case $CDPATH is set (https://github.com/gradle/gradle/issues/25036)
 APP_HOME=$( cd -P "${APP_HOME:-./}" > /dev/null && printf '%s\n' "$PWD" ) || exit
 
+# Keep this machine's large Gradle dependency cache off the C: drive when the shell
+# did not inherit the user-level GRADLE_USER_HOME setting.
+if [ -z "${GRADLE_USER_HOME:-}" ]; then
+    _project_gradle_home="$APP_HOME/../../AndroidCaches/gradle"
+    if [ -d "$_project_gradle_home" ]; then
+        GRADLE_USER_HOME="$_project_gradle_home"
+        export GRADLE_USER_HOME
+    fi
+    unset _project_gradle_home
+fi
+
 # Use the maximum available, or set MAX_FD != -1 to use that value.
 MAX_FD=maximum
 
