@@ -44,4 +44,37 @@ class ChatAttachmentPolicyTest {
         assertFalse(ChatAttachmentPolicy.isTextLike("archive.zip", "application/zip"))
         assertFalse(ChatAttachmentPolicy.isTextLike("blob", "application/octet-stream"))
     }
+
+    @Test
+    fun `document like is decided by extension or mime`() {
+        assertTrue(ChatAttachmentPolicy.isDocumentLike("report.docx", "application/octet-stream"))
+        assertTrue(ChatAttachmentPolicy.isDocumentLike("sheet.xlsx", "application/octet-stream"))
+        assertTrue(
+            ChatAttachmentPolicy.isDocumentLike(
+                "blob",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+        )
+        assertTrue(
+            ChatAttachmentPolicy.isDocumentLike(
+                "blob",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+        )
+        assertFalse(ChatAttachmentPolicy.isDocumentLike("report.pdf", "application/pdf"))
+        assertFalse(ChatAttachmentPolicy.isDocumentLike("notes.txt", "text/plain"))
+        assertFalse(ChatAttachmentPolicy.isDocumentLike("README.md", "application/octet-stream"))
+        assertFalse(ChatAttachmentPolicy.isDocumentLike("archive.zip", "application/zip"))
+    }
+
+    @Test
+    fun `pdf is detected by extension or mime and not as text or document`() {
+        assertTrue(ChatAttachmentPolicy.isPdf("report.pdf", "application/octet-stream"))
+        assertTrue(ChatAttachmentPolicy.isPdf("blob", "application/pdf"))
+        assertTrue(ChatAttachmentPolicy.isPdf("blob", "APPLICATION/PDF; charset=binary"))
+        assertFalse(ChatAttachmentPolicy.isPdf("report.docx", "application/octet-stream"))
+        assertFalse(ChatAttachmentPolicy.isPdf("notes.txt", "text/plain"))
+        assertFalse(ChatAttachmentPolicy.isTextLike("report.pdf", "application/pdf"))
+        assertFalse(ChatAttachmentPolicy.isDocumentLike("report.pdf", "application/pdf"))
+    }
 }

@@ -78,7 +78,6 @@ import com.snake.mobilespoofing.ui.input.parseCoordinateInput
 import com.snake.mobilespoofing.ui.chat.AttachmentStore
 import com.snake.mobilespoofing.ui.chat.ChatAttachment
 import com.snake.mobilespoofing.ui.chat.ChatAttachmentCodec
-import com.snake.mobilespoofing.ui.chat.ChatAttachmentKind
 import com.snake.mobilespoofing.ui.chat.ChatAttachmentPolicy
 import com.snake.mobilespoofing.ui.chat.ChatDraftCodec
 import com.snake.mobilespoofing.ui.chat.ChatIntent
@@ -1340,10 +1339,11 @@ class MainViewModel @Inject constructor(
 
             val history = chatRepository.observeMessages(conversationId).first()
             val userText = ChatPrompts.buildUserMessage(history)
+            // IMAGE attachments and PDF pages both become image parts in the multimodal request.
             val imageDataUrls = attachmentStore.imageDataUrls(
                 ChatAttachmentCodec.decode(
                     history.lastOrNull { it.role == ChatRole.USER }?.attachmentsJson,
-                ).filter { it.kind == ChatAttachmentKind.IMAGE },
+                ),
             )
             val actionSystemPrompt = AiActionContext.systemPrompt(aiStateSummary())
             val raw = if (imageDataUrls.isNotEmpty()) {

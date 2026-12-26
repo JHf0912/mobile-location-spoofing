@@ -10,8 +10,10 @@ enum class ChatAttachmentKind { IMAGE, FILE }
  * One attachment attached to a chat message (or pending in the composer).
  *
  * [path] is an app-private absolute path (a copy created by
- * [AttachmentStore.importUri]). [textPreview] is only set for text-like files: the first 8000
- * characters, appended to the prompt by [ChatPrompts.buildUserMessage].
+ * [AttachmentStore.importUri]). [textPreview] is the extracted body text (up to 8000 chars) for
+ * text-like files (`.md`/`.txt`) and text documents (`.docx`/`.xlsx`); for a PDF it is a short
+ * descriptive marker only (the pages are sent as images instead). It is appended to the prompt by
+ * [ChatPrompts.buildUserMessage].
  */
 data class ChatAttachment(
     val id: String,
@@ -53,6 +55,16 @@ object ChatAttachmentPolicy {
         "css", "sh", "bat", "sql",
     )
 
+    private val DOCUMENT_EXTENSIONS = setOf("docx", "xlsx")
+
+    private val DOCUMENT_MIME_TYPES = setOf(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+    private val PDF_EXTENSIONS = setOf("pdf")
+    private const val PDF_MIME_TYPE = "application/pdf"
+
     /** True when a file should be read as UTF-8 text and previewed in the prompt. */
     fun isTextLike(name: String, mime: String): Boolean {
         val normalizedMime = mime.substringBefore(';').trim().lowercase()
@@ -60,6 +72,22 @@ object ChatAttachmentPolicy {
         if (normalizedMime in TEXT_MIME_TYPES) return true
         val extension = name.substringAfterLast('.', "").trim().lowercase()
         return extension.isNotEmpty() && extension in TEXT_EXTENSIONS
+    }
+
+    /** True when a file should be parsed as a text document (DOCX / XLSX) for its body text. */
+    fun isDocumentLike(name: String, mime: String): Boolean {
+        val normalizedMime = mime.substringBefore(';').trim().lowercase()
+        if (normalizedMime in DOCUMENT_MIME_TYPES) return true
+        val extension = name.substringAfterLast('.', "").trim().lowercase()
+        return extension.isNotEmpty() && extension in DOCUMENT_EXTENSIONS
+    }
+
+    /** True when a file is a PDF (rendered to page images rather than extracted as text). */
+    fun isPdf(name: String, mime: String): Boolean {
+        val normalizedMime = mime.substringBefore(';').trim().lowercase()
+        if (normalizedMime == PDF_MIME_TYPE) return true
+        val extension = name.substringAfterLast('.', "").trim().lowercase()
+        return extension in PDF_EXTENSIONS
     }
 }
 

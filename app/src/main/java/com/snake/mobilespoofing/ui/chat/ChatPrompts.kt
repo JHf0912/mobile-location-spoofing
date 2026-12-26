@@ -61,16 +61,29 @@ object ChatPrompts {
 
     /**
      * The prompt text for one attached item: images as a marker, files as a marker plus their
-     * text excerpt when [ChatAttachment.textPreview] exists (already capped at 8000 chars).
+     * content when [ChatAttachment.textPreview] exists (already capped at 8000 chars). A PDF's
+     * preview is a short page marker (the pages travel as images), so it is labelled 「PDF 信息：」
+     * rather than 「文件内容节选：」.
      */
     fun attachmentContext(attachment: ChatAttachment): String = when (attachment.kind) {
         ChatAttachmentKind.IMAGE -> "[图片：${attachment.displayName}]"
         ChatAttachmentKind.FILE -> buildString {
             append("[文件：${attachment.displayName}]")
             val preview = attachment.textPreview
-            if (preview != null) append("\n文件内容节选：\n").append(preview)
+            if (preview != null) {
+                if (isPdfAttachment(attachment)) {
+                    append("\nPDF 信息：\n").append(preview)
+                } else {
+                    append("\n文件内容节选：\n").append(preview)
+                }
+            }
         }
     }
+
+    /** True when [attachment] is a PDF (by extension/mime, or by a preview that is a page marker). */
+    internal fun isPdfAttachment(attachment: ChatAttachment): Boolean =
+        ChatAttachmentPolicy.isPdf(attachment.displayName, attachment.mime) ||
+            attachment.textPreview?.startsWith("PDF") == true
 
     /**
      * Unwraps the model's `{"reply":"..."}` JSON reply. A plain-text reply is returned unchanged,

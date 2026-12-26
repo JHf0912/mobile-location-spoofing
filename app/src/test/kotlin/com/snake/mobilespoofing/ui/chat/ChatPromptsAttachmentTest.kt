@@ -78,4 +78,23 @@ class ChatPromptsAttachmentTest {
         assertTrue(imageIndex >= 0)
         assertTrue(fileIndex > imageIndex)
     }
+
+    @Test
+    fun `pdf attachment uses the pdf info label not the file excerpt label`() {
+        val pdf = ChatAttachment(
+            id = "pdf",
+            kind = ChatAttachmentKind.FILE,
+            path = "/tmp/report.pdf",
+            displayName = "report.pdf",
+            mime = "application/pdf",
+            sizeBytes = 100L,
+            textPreview = "PDF 文档，共 3 页（正文按页转为图片）",
+        )
+
+        val context = ChatPrompts.attachmentContext(pdf)
+
+        assertTrue(context.contains("[文件：report.pdf]"))
+        assertTrue(context.contains("PDF 信息：\nPDF 文档，共 3 页"))
+        assertFalse(context.contains("文件内容节选"))
+    }
 }

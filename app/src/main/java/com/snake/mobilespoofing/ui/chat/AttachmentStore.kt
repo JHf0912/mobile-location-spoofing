@@ -80,10 +80,15 @@ class AttachmentStore(private val context: Context) {
             val stream = resolver.openInputStream(uri) ?: throw IOException("无法读取所选文件")
             copyWithLimit(stream, destination)
             val size = destination.length()
-            val preview = if (ChatAttachmentPolicy.isTextLike(displayName, mime)) {
-                readTextPreview(destination)
-            } else {
-                null
+            // textPreview: UTF-8 for text-like files (md/txt), OOXML body text for docx/xlsx, and
+            // a short marker for PDF (its pages are rendered to images at send time). A parse
+            // failure just leaves textPreview null — the attachment is still kept.
+            val preview = when {
+                ChatAttachmentPolicy.isTextLike(displayName, mime) -> readTextPreview(destination)
+                ChatAttachmentPolicy.isPdf(displayName, mime) -> pdfMarker(destination)
+                ChatAttachmentPolicy.isDocumentLike(displayName, mime) ->
+                    DocumentTextExtractor.extract(destination, displayName, TEXT_PREVIEW_CHARS)
+                else -> null
             }
             ChatAttachment(
                 id = UUID.randomUUID().toString(),
@@ -101,14 +106,25 @@ class AttachmentStore(private val context: Context) {
     }
 
     /**
-     * Encodes the IMAGE attachments as `data:image/jpeg;base64,...` URLs. Each bitmap is
-     * downsampled to at most ~1600 px on its longer edge and JPEG-compressed at quality 80.
-     * Missing or undecodable files are skipped rather than failing the whole send.
+     * Encodes image attachments and PDF pages as `data:image/jpeg;base64,...` URLs for the
+     * multimodal request. IMAGE attachments are downsampled to at most ~1600 px on the longer edge;
+     * a PDF is rendered page-by-page into one URL per page. Missing, corrupt or undecodable inputs
+     * are skipped rather than failing the whole send.
      */
     suspend fun imageDataUrls(attachments: List<ChatAttachment>): List<String> = withContext(Dispatchers.IO) {
-        attachments
-            .filter { it.kind == ChatAttachmentKind.IMAGE && isOwnedAttachmentPath(it.path) }
-            .mapNotNull { attachment -> runCatching { encodeImageDataUrl(attachment.path) }.getOrNull() }
+        attachments.flatMap { attachment ->
+            when {
+                attachment.kind == ChatAttachmentKind.IMAGE && isOwnedAttachmentPath(attachment.path) ->
+                    listOfNotNull(runCatching { encodeImageDataUrl(attachment.path) }.getOrNull())
+
+                attachment.kind == ChatAttachmentKind.FILE &&
+                    ChatAttachmentPolicy.isPdf(attachment.displayName, attachment.mime) &&
+                    isOwnedAttachmentPath(attachment.path) ->
+                    PdfPageRenderer.renderDataUrls(File(attachment.path))
+
+                else -> emptyList()
+            }
+        }
     }
 
     /** A small (~256 px) bitmap for the composer strip and the message bubble, or null. */
@@ -189,6 +205,15 @@ class AttachmentStore(private val context: Context) {
             if (count <= 0) null else String(buffer, 0, count)
         }
     }.getOrNull()
+
+    /**
+     * A short descriptive marker for a PDF instead of its body text: the pages are sent as images
+     * at send time, so duplicating the text here would only waste tokens. Null when unreadable.
+     */
+    private fun pdfMarker(file: File): String? {
+        val pages = PdfPageRenderer.pageCount(file)
+        return if (pages > 0) "PDF 文档，共 $pages 页（正文按页转为图片）" else null
+    }
 
     private fun extensionFor(displayName: String, mime: String): String {
         val fromName = displayName.substringAfterLast('.', "").trim().lowercase()
