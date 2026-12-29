@@ -1,6 +1,8 @@
-# 开发指南
+# 开发指南 · Contributing
 
-[← 返回 README](../README.md)
+[← 返回 README](README.md)
+
+> 本文件是项目的开发与贡献指南，GitHub 会自动将其显示为 `Contributing` 标签页。
 
 ## 环境要求
 
@@ -15,7 +17,7 @@
 
 > x86 / x86_64 模拟器无法加载高德原生库，地图区域会显示兜底卡片；此时用**坐标输入**选点，其余功能均可用。
 >
-> 依赖缓存建议放在非系统盘（设置 `GRADLE_USER_HOME`）；构建产物、临时文件和发布归档规则见 [PROJECT_LAYOUT.md](development/PROJECT_LAYOUT.md)。
+> 依赖缓存建议放在非系统盘（设置 `GRADLE_USER_HOME`）；构建产物、临时文件和发布归档规则见 [PROJECT_LAYOUT.md](docs/development/PROJECT_LAYOUT.md)。
 
 ## 快速开始
 
@@ -64,7 +66,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 adb shell "dumpsys location | grep -A3 mock"
 ```
 
-完整步骤见 [使用指南 · 设备准备](USAGE.md#设备准备)。
+完整步骤见 [使用指南 · 设备准备](docs/USAGE.md#设备准备)。
 
 ## 测试与构建
 
@@ -117,4 +119,4 @@ data ──▶ model
 - **坐标系**：内部一律 WGS84，地图边界做 GCJ02 转换；`GeoPoint` 携带 `CoordType`，避免几百米级偏移。
 - **性能**：`Running` 不携带逐秒时间戳，静态会话只发一次状态，计时器由会话 epoch 推导。
 
-完整设计见 [DESIGN.md](../DESIGN.md)。
+完整设计见 [DESIGN.md](DESIGN.md)。

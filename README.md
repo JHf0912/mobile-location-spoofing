@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="docs/USAGE.md"><b>📖 使用指南</b></a> &nbsp;·&nbsp;
-  <a href="docs/DEVELOPMENT.md"><b>🛠 开发指南</b></a> &nbsp;·&nbsp;
+  <a href="CONTRIBUTING.md"><b>🛠 开发指南 / Contributing</b></a> &nbsp;·&nbsp;
   <a href="DESIGN.md"><b>🧭 架构设计</b></a> &nbsp;·&nbsp;
   <a href="docs/capability-boundary.md"><b>🧱 能力边界</b></a>
 </p>
@@ -88,14 +88,14 @@ Copy-Item local.properties.example local.properties   # 填写 sdk.dir 与 AMAP_
 .\tools\build.ps1 verify                              # Debug APK + 全部 JVM 单元测试（CI 同款）
 ```
 
-环境要求：JDK 21（CI）、Android SDK 37.1、Gradle 9.6.0（wrapper 自带）、支持 AGP 9.5.3 的 Android Studio。Key 配置、测试命令、项目结构见 **[开发指南](docs/DEVELOPMENT.md)**。
+环境要求：JDK 21（CI）、Android SDK 37.1、Gradle 9.6.0（wrapper 自带）、支持 AGP 9.5.3 的 Android Studio。Key 配置、测试命令、项目结构见 **[开发指南 / Contributing](CONTRIBUTING.md)**。
 
 ## 文档导航
 
 | 文档 | 内容 |
 | --- | --- |
 | [使用指南](docs/USAGE.md) | 设备准备、使用流程、功能详解、验证注入、已知限制、隐私与合规 |
-| [开发指南](docs/DEVELOPMENT.md) | 环境要求、高德 Key、AI 配置、构建与测试、项目结构、架构要点 |
+| [开发指南 / Contributing](CONTRIBUTING.md) | 环境要求、高德 Key、AI 配置、构建与测试、项目结构、架构要点 |
 | [架构设计](DESIGN.md) | 模块架构、会话状态机、注入管线、UI 设计系统与验收标准 |
 | [能力边界](docs/capability-boundary.md) | mock 标记、过滤类应用、非目标与证据 |
 | [文档索引](docs/README.md) | 全部设计与优化归档入口 |

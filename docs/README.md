@@ -8,7 +8,7 @@
 | --- | --- |
 | [../README.md](../README.md) | 项目简介、核心能力、下载安装、快速上手与文档导航 |
 | [USAGE.md](USAGE.md) | 使用指南：设备准备、使用流程、功能详解、验证注入、已知限制、隐私与合规 |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | 开发指南：环境要求、Key 配置、构建与测试、项目结构、架构要点 |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | 开发指南 / Contributing：环境要求、Key 配置、构建与测试、项目结构、架构要点 |
 | [../DESIGN.md](../DESIGN.md) | 模块架构、会话状态机、注入管线、UI 设计系统、验收标准 |
 | [capability-boundary.md](capability-boundary.md) | 能力边界与用途约束：mock 标记、过滤类应用、非目标与证据级别 |
 | [development/PROJECT_LAYOUT.md](development/PROJECT_LAYOUT.md) | 目录分类、构建产物、临时文件、Gradle 依赖缓存与清理规则 |
