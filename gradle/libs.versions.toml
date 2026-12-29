@@ -1,7 +1,7 @@
 # Gradle version catalog — the single source of truth for dependency and plugin versions.
 # Referenced from build files as `libs.*` (e.g. libs.androidx.core.ktx, libs.plugins.kotlin.android).
 #
-# Toolchain: AGP 9 line, compileSdk 37.
+# Toolchain: AGP 9 line, compileSdk 37.1 (compileSdk 37 + compileSdkMinor 1).
 #
 # Constraints that are easy to get wrong:
 #  - AGP 9.2.0 has a known R8 `ClassNotFoundException: com.android.tools.r8.RecordTag` → use 9.2.1.
@@ -15,12 +15,13 @@
 # Plain integers. AGP displays this level as "37.0" (API 37, minor version 0), but the Gradle
 # property takes the integer — the convention plugins parse it with toInt(), and "37.0" throws.
 compileSdk = "37"
+compileSdkMinor = "1"
 minSdk = "26"
 targetSdk = "37"
 
-# Pinned to the highest version Android Studio 2025.3 (build 253.x) accepts; it refuses to
-# import anything newer than AGP 9.1.0. AGP 9.1.x still supports compileSdk 37, so the Compose
-# BOM does not have to move with it — only the Gradle wrapper does (9.3.1, its minimum = default).
+# AGP 9.5.3 requires Gradle 9.6.0 (the wrapper is pinned accordingly) and compileSdk 37.1 for
+# Compose 1.13.x. Android Studio 2025.3 refuses AGP newer than 9.1.0, so update the IDE before
+# syncing this project.
 agp = "9.5.3"
 hilt = "2.61"
 # AGP 9 has built-in Kotlin: it brings its own KGP (2.3.10 for AGP 9.2) and the

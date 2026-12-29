@@ -20,11 +20,13 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
 
         val catalog = libs
         val compileSdkVersion = catalog.intVersion("compileSdk")
+        val compileSdkMinorVersion = catalog.intVersion("compileSdkMinor")
         val minSdkVersion = catalog.intVersion("minSdk")
         val targetSdkVersion = catalog.intVersion("targetSdk")
 
         extensions.configure<ApplicationExtension> {
             compileSdk = compileSdkVersion
+            compileSdkMinor = compileSdkMinorVersion
 
             defaultConfig {
                 minSdk = minSdkVersion
