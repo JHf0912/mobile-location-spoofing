@@ -53,3 +53,9 @@ tmp/*
 # a large download from a host that is slow or unreachable in mainland China. This project builds
 # fine on JAVA_HOME, so the JDK requirement is documented in CONTRIBUTING.md instead.
 gradle/gradle-daemon-jvm.properties
+
+
+# 期末设计报告成品（含姓名、学号等个人信息）只本地保留，不入库
+docs/course/*.docx
+docs/course/*.pdf
+docs/course/*.doc
