@@ -17,6 +17,13 @@
 
 [核心能力](#核心能力) · [下载安装](#下载安装) · [快速上手](#快速上手) · [文档导航](#文档导航) · [能力边界](#能力边界)
 
+<p align="center">
+  <a href="docs/USAGE.md"><b>📖 使用指南</b></a> &nbsp;·&nbsp;
+  <a href="docs/DEVELOPMENT.md"><b>🛠 开发指南</b></a> &nbsp;·&nbsp;
+  <a href="DESIGN.md"><b>🧭 架构设计</b></a> &nbsp;·&nbsp;
+  <a href="docs/capability-boundary.md"><b>🧱 能力边界</b></a>
+</p>
+
 </div>
 
 ---
