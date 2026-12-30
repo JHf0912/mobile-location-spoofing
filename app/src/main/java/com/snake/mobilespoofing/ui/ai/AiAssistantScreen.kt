@@ -76,12 +76,14 @@ fun AiAssistantScreen(
     onOpenDeveloperOptions: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
+    /** Supplies the signed-in user's Bearer token when LLM calls go through the server proxy. */
+    authTokenProvider: () -> String? = { null },
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.appColors
     val scope = rememberCoroutineScope()
     val config = remember { LlmConfig.fromBuildConfig() }
-    val client = remember(config) { config.createClient() }
+    val client = remember(config) { config.createClient(authTokenProvider) }
     val controller = remember(client) { AiAssistantController(client) }
     val samplePrompts = listOf(
         stringResource(R.string.ai_sample_static),

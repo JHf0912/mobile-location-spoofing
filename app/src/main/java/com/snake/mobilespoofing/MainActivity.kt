@@ -276,6 +276,7 @@ private fun AppRoot(
             onOpenDeveloperOptions = { openDeveloperOptions(context) },
             onOpenBatterySettings = { openBatteryOptimizationSettings(context) },
             onOpenNotificationSettings = { openNotificationSettings(context) },
+            authTokenProvider = viewModel::currentAuthToken,
         )
 
         AppScreen.AI_MEMORY -> AiMemoryScreen(

@@ -81,6 +81,19 @@ class LlmClientTest {
     }
 
     @Test
+    fun `proxy config is configured without an embedded key and uses the token provider`() {
+        val config = LlmConfig(
+            apiKey = "",
+            proxyUrl = "https://mobile.example.test/api/llm",
+            model = "m",
+        )
+
+        assertTrue(config.isConfigured)
+        assertNotNull(config.createClient { "user-token" })
+        assertTrue(config.createClient { "user-token" } is OpenAiCompatibleClient)
+    }
+
+    @Test
     fun `system prompt pins the json schema wgs84 and the boundary`() {
         val prompt = ScenarioPrompts.SYSTEM_PROMPT
 

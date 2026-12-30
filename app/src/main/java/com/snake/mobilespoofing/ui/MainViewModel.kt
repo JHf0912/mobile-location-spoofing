@@ -979,8 +979,15 @@ class MainViewModel @Inject constructor(
 
     private var chatMessagesJob: Job? = null
 
-    /** Created once per ViewModel from BuildConfig; null is the supported "no LLM key" mode. */
-    private val chatLlmClient = LlmConfig.fromBuildConfig().createClient()
+    /**
+     * Created once per ViewModel from BuildConfig. Release builds point at the server-side proxy
+     * and use the signed-in user's Bearer token; debug builds may use a local direct key.
+     */
+    private val chatLlmClient = LlmConfig.fromBuildConfig()
+        .createClient(tokenProvider = { authRepository.cachedToken() })
+
+    /** Lets the stateless AI scenario screen construct the same proxy client. */
+    fun currentAuthToken(): String? = authRepository.cachedToken()
 
     /** Copies picked files into app storage and turns image attachments into data URLs. */
     private val attachmentStore = AttachmentStore(appContext)

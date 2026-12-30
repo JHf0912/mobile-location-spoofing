@@ -37,16 +37,30 @@ data class LlmConfig(
     val apiKey: String = "",
     val baseUrl: String = DEFAULT_BASE_URL,
     val model: String = DEFAULT_MODEL,
+    /**
+     * When non-blank, calls go to our own server-side proxy instead of the model provider.
+     * Release builds set this to `{API_BASE_URL}/api/llm`; the client sends the signed-in user's
+     * Bearer token and the real provider key stays on the server.
+     */
+    val proxyUrl: String = "",
 ) {
-    val isConfigured: Boolean get() = apiKey.isNotBlank()
+    val isConfigured: Boolean get() = apiKey.isNotBlank() || proxyUrl.isNotBlank()
 
-    /** Returns null when no API key is configured — callers then use the offline path. */
-    fun createClient(): LlmClient? =
-        if (isConfigured) {
-            OpenAiCompatibleClient(baseUrl = baseUrl, apiKey = apiKey, model = model)
-        } else {
-            null
-        }
+    /**
+     * Returns null when neither a direct key nor a proxy is configured — callers then use the
+     * offline path. [tokenProvider] is required for the proxy path; it is invoked per request so
+     * a login/logout is picked up without rebuilding the client.
+     */
+    fun createClient(tokenProvider: (() -> String?)? = null): LlmClient? = when {
+        proxyUrl.isNotBlank() -> OpenAiCompatibleClient(
+            baseUrl = proxyUrl,
+            apiKey = "",
+            model = model,
+            tokenProvider = tokenProvider,
+        )
+        apiKey.isNotBlank() -> OpenAiCompatibleClient(baseUrl = baseUrl, apiKey = apiKey, model = model)
+        else -> null
+    }
 
     companion object {
         const val DEFAULT_BASE_URL = "https://api.deepseek.com"
@@ -56,6 +70,7 @@ data class LlmConfig(
             apiKey = BuildConfig.LLM_API_KEY,
             baseUrl = BuildConfig.LLM_BASE_URL.ifBlank { DEFAULT_BASE_URL },
             model = BuildConfig.LLM_MODEL.ifBlank { DEFAULT_MODEL },
+            proxyUrl = BuildConfig.LLM_PROXY_URL,
         )
     }
 }

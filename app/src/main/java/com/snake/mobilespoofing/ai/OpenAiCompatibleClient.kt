@@ -27,6 +27,11 @@ class OpenAiCompatibleClient(
     private val model: String,
     private val connectTimeoutMs: Int = DEFAULT_TIMEOUT_MS,
     private val readTimeoutMs: Int = DEFAULT_TIMEOUT_MS,
+    /**
+     * Optional per-request credential source for the server-side proxy. When present, the proxy
+     * authenticates the app user's Bearer token instead of a static provider API key.
+     */
+    private val tokenProvider: (() -> String?)? = null,
 ) : LlmClient {
 
     override suspend fun complete(systemPrompt: String, userText: String): String =
@@ -55,13 +60,15 @@ class OpenAiCompatibleClient(
     ): String {
         var connection: HttpURLConnection? = null
         try {
+            val bearer = tokenProvider?.invoke()?.takeIf { it.isNotBlank() } ?: apiKey
+            if (bearer.isBlank()) throw LlmException("请先登录后再使用 AI 功能")
             connection = URL(endpoint).openConnection() as? HttpURLConnection
                 ?: throw LlmException("LLM 接口地址无效：$endpoint")
             connection.requestMethod = "POST"
             connection.connectTimeout = connectTimeoutMs
             connection.readTimeout = timeoutMs
             connection.doOutput = true
-            connection.setRequestProperty("Authorization", "Bearer $apiKey")
+            connection.setRequestProperty("Authorization", "Bearer $bearer")
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             connection.setRequestProperty("Accept", "application/json")
             connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
@@ -69,7 +76,7 @@ class OpenAiCompatibleClient(
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw LlmException(httpErrorMessage(status, body))
+            if (status !in 200..299) throw LlmException(httpErrorMessage(status, body, bearer))
             return body
         } catch (e: LlmException) {
             throw e
@@ -82,7 +89,7 @@ class OpenAiCompatibleClient(
         }
     }
 
-    private fun httpErrorMessage(status: Int, body: String): String {
+    private fun httpErrorMessage(status: Int, body: String, bearer: String): String {
         val hint = when (status) {
             400 -> "请求参数有误"
             401, 403 -> "API Key 无效或没有访问权限"
@@ -91,13 +98,17 @@ class OpenAiCompatibleClient(
             in 500..599 -> "LLM 服务暂时不可用"
             else -> "请求失败"
         }
-        val detail = redact(body).trim().replace(Regex("\\s+"), " ").take(300)
+        val detail = redact(body, bearer).trim().replace(Regex("\\s+"), " ").take(300)
         val suffix = if (detail.isEmpty()) "" else " 响应：$detail"
         return "LLM 请求失败（HTTP $status）：$hint。$suffix"
     }
 
-    private fun redact(text: String): String =
-        if (apiKey.isBlank()) text else text.replace(apiKey, "***")
+    private fun redact(text: String, bearer: String): String {
+        var out = text
+        if (apiKey.isNotBlank()) out = out.replace(apiKey, "***")
+        if (bearer.isNotBlank() && bearer != apiKey) out = out.replace(bearer, "***")
+        return out
+    }
 
     companion object {
         const val DEFAULT_TIMEOUT_MS = 20_000

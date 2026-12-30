@@ -96,6 +96,7 @@ val llmModel: String = llmSetting("LLM_MODEL", "deepseek-chat")
 // Local auth server used by the 我的 account tab (register / login / profile). Same resolution
 // order as the LLM settings: .env -> gradle property -> local.properties -> environment.
 val apiBaseUrl: String = llmSetting("API_BASE_URL", "https://mobile.uhbijn.icu")
+val llmProxyUrl: String = llmSetting("LLM_PROXY_URL", "")
 
 // Signing material lives in a git-ignored file. Absent on a fresh clone and in CI without
 // secrets, in which case the release build simply stays unsigned instead of failing to configure.
@@ -117,8 +118,8 @@ android {
 
     defaultConfig {
         applicationId = "com.snake.mobilespoofing"
-        versionCode = 14
-        versionName = "0.2.4"
+        versionCode = 15
+        versionName = "0.2.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -127,8 +128,9 @@ android {
         // ".debug" suffix would silently break the map in every debug build.
         manifestPlaceholders["AMAP_API_KEY"] = amapKey ?: "replace_with_your_key"
 
-        // LLM settings for the AI scene assistant. Empty LLM_API_KEY => offline parser only.
-        buildConfigField("String", "LLM_API_KEY", buildConfigString(llmApiKey))
+        // The real LLM key is NEVER part of a release build: release talks to the server-side
+        // proxy at {API_BASE_URL}/api/llm with the signed-in user's Bearer token. Debug builds
+        // may still use a direct local key from .env.
         buildConfigField("String", "LLM_BASE_URL", buildConfigString(llmBaseUrl))
         buildConfigField("String", "LLM_MODEL", buildConfigString(llmModel))
         buildConfigField("String", "API_BASE_URL", buildConfigString(apiBaseUrl))
@@ -143,12 +145,21 @@ android {
                 storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
+                // NOTE: AGP 9 ignores enableV1Signing for minSdk >= 24, so the Gradle task emits a
+                // v2-only APK. The shipped artifact is zipaligned and re-signed with apksigner
+                // (v1 + v2) so OEM installers that inspect the JAR certificate still accept it.
             }
         }
     }
 
     buildTypes {
         release {
+            buildConfigField("String", "LLM_API_KEY", buildConfigString(""))
+            buildConfigField(
+                "String",
+                "LLM_PROXY_URL",
+                buildConfigString(llmProxyUrl.ifBlank { apiBaseUrl.trimEnd('/') + "/api/llm" }),
+            )
             isMinifyEnabled = true
             // Pairing resource shrinking with minification is standard, but AMap resolves some
             // resources reflectively, so verify a release build on a device before shipping one.
@@ -162,6 +173,8 @@ android {
             }
         }
         debug {
+            buildConfigField("String", "LLM_API_KEY", buildConfigString(llmApiKey))
+            buildConfigField("String", "LLM_PROXY_URL", buildConfigString(llmProxyUrl))
             isMinifyEnabled = false
         }
     }

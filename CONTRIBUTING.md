@@ -49,7 +49,9 @@ API_BASE_URL=https://mobile.uhbijn.icu
 
 - `LLM_API_KEY` 留空 = 离线模式（不联网，使用确定性的关键词解析）。
 - 场景助手使用 OpenAI 兼容的 Chat Completions 接口。
-- 密钥只放在本地 `.env`，不要提交到版本库，也不要打进公开的发布产物。
+- **调试构建**可使用本地 `.env` 的 `LLM_API_KEY` 直连模型服务。
+- **发布构建（release）不会打包 `LLM_API_KEY`**：默认改走服务端代理 `{API_BASE_URL}/api/llm`，用登录用户的 Bearer token 鉴权，真实 Provider Key 只放在服务器 `/home/ubuntu/mobile-location-spoofing/llm.env`。本地 `.env` 里的 Key 只对 debug 生效。
+- 密钥不要提交到版本库，也不要打进公开的发布产物。
 
 ### 3. 构建与安装
 
