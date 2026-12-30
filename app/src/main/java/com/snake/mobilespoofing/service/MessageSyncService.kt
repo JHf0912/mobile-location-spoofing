@@ -93,22 +93,34 @@ class MessageSyncService : Service() {
         ensureChannel()
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.delivery_sync_notification_title))
+            .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.delivery_sync_notification_text))
             .setContentIntent(openAppIntent())
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            // Silent and un-timestamped: the foreground service needs *a* notification, but it
+            // must never look like a "syncing messages" status the user has to dismiss.
+            .setSilent(true)
+            .setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
     }
 
     private fun ensureChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
+        // The pre-0.2.6 channel was IMPORTANCE_LOW and titled "消息同步中"; a channel's importance
+        // can only be set at creation, so 0.2.6 uses a new id and drops the old one.
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
                 getString(R.string.delivery_sync_channel_name),
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply { description = getString(R.string.delivery_sync_channel_desc) },
+                NotificationManager.IMPORTANCE_MIN,
+            ).apply {
+                description = getString(R.string.delivery_sync_channel_desc)
+                setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+            },
         )
     }
 
@@ -122,7 +134,9 @@ class MessageSyncService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "message_sync"
+        const val CHANNEL_ID = "message_sync_v2"
+        /** Pre-0.2.6 channel, removed on first start so it stops appearing in settings. */
+        private const val LEGACY_CHANNEL_ID = "message_sync"
         const val NOTIFICATION_ID = 0x5A1B
         private const val POLL_INTERVAL_MS = 15_000L
 

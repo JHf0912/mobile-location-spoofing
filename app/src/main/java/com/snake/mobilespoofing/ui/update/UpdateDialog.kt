@@ -10,7 +10,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.res.stringResource
 import com.snake.mobilespoofing.R
 import com.snake.mobilespoofing.ui.UpdateUiState
@@ -19,6 +27,50 @@ import com.snake.mobilespoofing.ui.theme.AppSpacing
 import com.snake.mobilespoofing.ui.theme.appColors
 import com.snake.mobilespoofing.update.UpdateDecision
 import com.snake.mobilespoofing.update.UpdateDownloadPhase
+
+/**
+ * Matches bare http(s) URLs inside the release notes, stopping before CJK punctuation and the
+ * usual closing brackets so "…见 https://example.com。" does not swallow the full stop.
+ */
+private val NOTES_URL_REGEX = Regex("""https?://[^\s，。；：、！？）】」』"'<>]+""")
+
+/**
+ * Turns release-note text into a string where every URL is a tappable link.
+ *
+ * The notes come from the server, so they are treated as data: only URL spans become
+ * [LinkAnnotation.Url] (opened by the platform URI handler on tap); everything else stays plain
+ * text. This is what makes "先卸载旧版，再到官网 https://… 下载" clickable in the update dialog.
+ */
+@Composable
+private fun notesWithLinks(notes: String): AnnotatedString {
+    val linkColor = MaterialTheme.colorScheme.primary
+    return remember(notes, linkColor) {
+        buildAnnotatedString {
+            var cursor = 0
+            for (match in NOTES_URL_REGEX.findAll(notes)) {
+                if (match.range.first > cursor) {
+                    append(notes.substring(cursor, match.range.first))
+                }
+                val url = match.value
+                withLink(
+                    LinkAnnotation.Url(
+                        url = url,
+                        styles = TextLinkStyles(
+                            style = SpanStyle(
+                                color = linkColor,
+                                textDecoration = TextDecoration.Underline,
+                            ),
+                        ),
+                    ),
+                ) {
+                    append(url)
+                }
+                cursor = match.range.last + 1
+            }
+            if (cursor < notes.length) append(notes.substring(cursor))
+        }
+    }
+}
 
 /**
  * 版本更新提醒 dialog.
@@ -63,7 +115,7 @@ fun UpdateDialog(
                         color = colors.muted,
                     )
                     Text(
-                        text = info.notes,
+                        text = notesWithLinks(info.notes),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.ink,
                     )

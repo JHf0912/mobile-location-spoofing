@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- High-reliability messages (optional foreground service + persistent notification, off by default) -->
+    <!-- High-reliability messages (foreground service on by default + silent persistent notification) -->
     <string name="delivery_high_reliability_title">High-reliability messages</string>
-    <string name="delivery_high_reliability_desc">Keeps a foreground service and a persistent notification, polling for new messages about every 15 s — more reliable but uses more battery. Off by default; you can turn it off at any time.</string>
+    <string name="delivery_high_reliability_desc">On by default: keeps a foreground service polling for new messages about every 15 s — more timely, slightly more battery. The persistent notification is silent; you can turn this off at any time.</string>
 
-    <!-- Notification channel and persistent notification for the high-reliability foreground service -->
-    <string name="delivery_sync_channel_name">Message sync</string>
-    <string name="delivery_sync_channel_desc">Keeps the message connection alive in high-reliability mode</string>
-    <string name="delivery_sync_notification_title">Syncing messages</string>
-    <string name="delivery_sync_notification_text">Staying online to receive new messages</string>
+    <!-- Notification channel and persistent notification for the high-reliability foreground service (silent, no "syncing" copy) -->
+    <string name="delivery_sync_channel_name">Background messages</string>
+    <string name="delivery_sync_channel_desc">Keeps the message connection alive; silent, no sound or vibration</string>
+    <string name="delivery_sync_notification_title">Xiaowei</string>
+    <string name="delivery_sync_notification_text">Receiving new messages in the background</string>
 </resources>
